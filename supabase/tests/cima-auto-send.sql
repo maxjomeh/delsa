@@ -136,6 +136,18 @@ select pg_temp.expect((select outbox_id is not null from public.sima_auto_answer
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'auto_answer_not_sendable'),'a second prepare for the same decision is refused');
 
 -- ---------- claim: last-moment kill switch, human items excluded ----------
+select pg_temp.expect(public.sima_claim_human_send((select (result->>'outbox_id')::uuid from prepared)) is null,'human claim cannot bypass automatic checks');
+select pg_temp.expect((select status='pending' and attempt_count=0 from public.sima_message_outbox where id=(select (result->>'outbox_id')::uuid from prepared)),'bypass attempt leaves automatic item untouched');
+savepoint c; update public.sima_topics set stage='suggest' where id=(select topic from ids);
+select pg_temp.expect(public.sima_claim_auto_send((select (result->>'outbox_id')::uuid from prepared)) is null,'demoted topic cannot claim');
+rollback to c;
+savepoint c; update public.sima_knowledge_entries set revision=revision+1 where id=(select knowledge from ids);
+select pg_temp.expect(public.sima_claim_auto_send((select (result->>'outbox_id')::uuid from prepared)) is null,'changed knowledge revision cannot claim');
+rollback to c;
+savepoint c; update public.customer_subscriptions set expires_at=now()-interval '1 minute' where customer_id=(select tenant from ids);
+select pg_temp.expect(public.sima_claim_auto_send((select (result->>'outbox_id')::uuid from prepared)) is null,'expired subscription cannot claim');
+rollback to c;
+
 savepoint c; update public.sima_autonomy_settings set paused_at=now();
 select pg_temp.expect((select public.sima_claim_auto_send((select (result->>'outbox_id')::uuid from prepared)) is null),'a paused tenant cannot claim');
 select pg_temp.expect((select status='rejected' and provider_error_code='auto_paused' from public.sima_message_outbox where id=(select (result->>'outbox_id')::uuid from prepared)),'the outbox item is rejected as auto_paused');
