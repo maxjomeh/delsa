@@ -93,14 +93,14 @@ begin
  if not exists(select 1 from public.customer_subscriptions cs join public.store_products p on p.id=cs.product_id
                where cs.customer_id=a.tenant_id and p.service_code='crm' and cs.starts_at<=now() and cs.expires_at>now()) then
   raise exception 'crm_access_denied';end if;
- select * into s from public.sima_autonomy_settings where tenant_id=a.tenant_id;
+ select * into s from public.sima_autonomy_settings where tenant_id=a.tenant_id for update;
  if not found or not s.auto_enabled or s.paused_at is not null then raise exception 'tenant_automatic_replies_disabled';end if;
  select * into t from public.sima_topics where tenant_id=a.tenant_id and id=a.topic_id for share;
  if not found or t.status<>'active' or t.stage<>'auto' or t.never_auto then raise exception 'topic_not_automatic';end if;
  -- Only an approved answer, word for word, can ever be sent automatically.
  select * into k from public.sima_knowledge_entries
  where tenant_id=a.tenant_id and id=a.knowledge_entry_id and status='approved' and (expires_at is null or expires_at>now());
- if not found or btrim(k.answer)<>btrim(a.answer_text) or k.revision<>a.knowledge_revision then raise exception 'answer_not_approved_verbatim';end if;
+ if not found or btrim(k.answer)<>btrim(a.answer_text) or k.revision is distinct from a.knowledge_revision then raise exception 'answer_not_approved_verbatim';end if;
  if (select count(*) from public.sima_auto_answers x where x.tenant_id=a.tenant_id and x.mode='live'
        and x.status in('queued','sent','unknown','rejected') and x.created_at>now()-interval '1 hour')>s.auto_hourly_cap then
   raise exception 'hourly_cap_reached';end if;
@@ -110,6 +110,7 @@ begin
  -- Same conversation rules as the human path.
  select * into v_case from public.sima_human_review_cases where id=a.review_id and tenant_id=a.tenant_id for update;
  if not found then raise exception 'review_not_found';end if;
+ if v_case.customer_id<>a.customer_id then raise exception 'auto_customer_mismatch';end if;
  if v_case.channel<>'instagram' then raise exception 'channel_not_enabled';end if;
  if v_case.conversation_version<>a.conversation_version or v_case.state not in('awaiting_human','drafting') then
   raise exception 'conversation_stale_or_locked';end if;
@@ -148,13 +149,38 @@ grant execute on function public.sima_prepare_auto_send(uuid) to service_role;
 create or replace function public.sima_claim_auto_send(p_outbox_id uuid)
 returns jsonb language plpgsql security definer set search_path='' as $function$
 declare o public.sima_message_outbox%rowtype;s public.sima_autonomy_settings%rowtype;
+ a public.sima_auto_answers%rowtype; t public.sima_topics%rowtype; k public.sima_knowledge_entries%rowtype;
+ r public.sima_human_review_cases%rowtype; v_reason text;
 begin
  if coalesce(current_setting('request.jwt.claim.role',true),'')<>'service_role' then raise exception 'service_role_required';end if;
+ -- Lock in the same order as preparation: decision, settings, topic, knowledge, outbox.
+ select * into a from public.sima_auto_answers where outbox_id=p_outbox_id for update;
+ if not found then return null;end if;
+ select * into s from public.sima_autonomy_settings where tenant_id=a.tenant_id for update;
+ if not found or not s.auto_enabled or s.paused_at is not null then v_reason:='auto_paused';end if;
+ select * into t from public.sima_topics where tenant_id=a.tenant_id and id=a.topic_id for share;
+ if not found or t.status<>'active' or t.stage<>'auto' or t.never_auto then v_reason:=coalesce(v_reason,'topic_not_automatic');end if;
+ select * into k from public.sima_knowledge_entries where tenant_id=a.tenant_id and id=a.knowledge_entry_id for share;
+ if not found or k.status<>'approved' or (k.expires_at is not null and k.expires_at<=now())
+    or k.revision is distinct from a.knowledge_revision or btrim(k.answer) is distinct from btrim(a.answer_text)
+ then v_reason:=coalesce(v_reason,'answer_not_approved_verbatim');end if;
  select * into o from public.sima_message_outbox where id=p_outbox_id for update;
  if not found or o.actor<>'cima_auto' or o.status<>'pending' then return null;end if;
- select * into s from public.sima_autonomy_settings where tenant_id=o.tenant_id;
- if not found or not s.auto_enabled or s.paused_at is not null then
-  update public.sima_message_outbox set status='rejected',provider_error_code='auto_paused',updated_at=now() where id=o.id;
+ if a.status<>'queued' or a.mode<>'live' or o.tenant_id<>a.tenant_id or o.customer_id<>a.customer_id
+    or o.review_id<>a.review_id or o.conversation_version<>a.conversation_version
+    or btrim(o.body) is distinct from btrim(a.answer_text)
+ then v_reason:=coalesce(v_reason,'auto_decision_mismatch');end if;
+ if not exists(select 1 from public.customer_subscriptions cs join public.store_products p on p.id=cs.product_id
+   where cs.customer_id=a.tenant_id and p.service_code='crm' and cs.starts_at<=now() and cs.expires_at>now())
+ then v_reason:=coalesce(v_reason,'crm_access_denied');end if;
+ select * into r from public.sima_human_review_cases where tenant_id=a.tenant_id and id=a.review_id for update;
+ if not found or r.customer_id<>a.customer_id or r.account_id<>o.account_id
+ then v_reason:=coalesce(v_reason,'auto_customer_mismatch');
+ elsif exists(select 1 from public.crm_interactions i where i.tenant_id=a.tenant_id and i.customer_id=a.customer_id
+   and i.channel='instagram' and i.kind='message' and i.direction='outbound' and i.occurred_at>r.last_occurred_at)
+ then v_reason:=coalesce(v_reason,'newer_business_reply_exists');end if;
+ if v_reason is not null then
+  update public.sima_message_outbox set status='rejected',provider_error_code=v_reason,updated_at=now() where id=o.id;
   return null;
  end if;
  return public.sima_claim_human_send(p_outbox_id);
