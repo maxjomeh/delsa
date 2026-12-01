@@ -25,3 +25,82 @@ jobs:
       - run: npm run i18n:check
       - name: CIMA regression tests
         run: node --test tests/cima-*.test.mjs
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: cima_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd 'pg_isready -U postgres -d cima_ci'
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: ${{ job.services.postgres.ports[5432] }}
+      PGDATABASE: cima_ci
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Reconstruct CIMA schema in disposable PostgreSQL
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon;
+          create role authenticated;
+          create role service_role bypassrls;
+          create schema auth;
+          create schema private;
+          create table auth.users (id uuid primary key, email text, phone text, raw_user_meta_data jsonb);
+          create function auth.uid() returns uuid language sql stable as $$
+            select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+          $$;
+          grant usage on schema auth to anon, authenticated, service_role;
+          insert into auth.users(id) values
+            ('00000000-0000-0000-0000-0000000000a1'),
+            ('00000000-0000-0000-0000-0000000000a2'),
+            ('00000000-0000-0000-0000-0000000000b1'),
+            ('a0000000-0000-0000-0000-0000000000a1'),
+            ('a0000000-0000-0000-0000-0000000000a2');
+          SQL
+          psql -X -v ON_ERROR_STOP=1 -f supabase/schema.sql \
+            -f supabase/migrations/20260928_store_products.sql
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          alter table public.store_products add column service_code text;
+          -- Commerce baseline from the production catalog, without customer rows.
+          create table public.customer_subscriptions (
+            id uuid primary key default gen_random_uuid(),
+            customer_id uuid not null references public.profiles(id) on delete cascade,
+            product_id uuid not null references public.store_products(id) on delete cascade,
+            plan text not null check (plan in ('demo', 'month', 'quarter', 'year')),
+            starts_at timestamptz not null default now(),
+            expires_at timestamptz not null,
+            unique (customer_id, product_id)
+          );
+          SQL
+          psql -X -v ON_ERROR_STOP=1 \
+            -f supabase/crm-product.sql \
+            -f supabase/crm-workspace.sql \
+            -f supabase/migrations/20261019_zernio_tenant_bridge.sql \
+            -f supabase/migrations/20261019_zernio_customer_ingestion.sql \
+            -f supabase/recovery/identity_and_access_prerequisites.sql \
+            -f supabase/recovery/crm_learning_suggestions.sql \
+            -f supabase/migrations/20261019_cima_human_review_foundation.sql \
+            -f supabase/migrations/20261019_cima_human_send_outbox.sql \
+            -f supabase/migrations/20261019_cima_human_send_finalization.sql \
+            -f supabase/migrations/20261020_cima_knowledge_copilot.sql \
+            -f supabase/migrations/20261122_cima_topic_autonomy.sql \
+            -f supabase/migrations/20261123_cima_topic_runtime.sql \
+            -f supabase/migrations/20261124_cima_auto_send.sql
+      - name: Run CIMA database tests
+        run: |
+          for suite in cima-topic-autonomy cima-topic-runtime cima-auto-send; do
+            psql -X -v ON_ERROR_STOP=1 -f "supabase/tests/$suite.sql"
+          done
