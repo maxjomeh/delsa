@@ -32,16 +32,20 @@ begin
   ) as required(relation, column_name)
   where not exists (
     select 1
-    from information_schema.columns c
-    where c.table_schema = 'public'
-      and c.table_name = required.relation
-      and c.column_name = required.column_name
+    from pg_catalog.pg_attribute a
+    join pg_catalog.pg_class c on c.oid = a.attrelid
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = required.relation
+      and a.attname = required.column_name
+      and a.attnum > 0
+      and not a.attisdropped
   );
 
   if missing is not null then
     raise exception 'Missing or unreadable CIMA prerequisites: %', missing;
   end if;
-  if exists (select 1 from public.sima_autonomy_settings where auto_enabled is distinct from false) then
+  if not public.cima_release_auto_off() then
     raise exception 'Tenant automatic replies must be off';
   end if;
   if to_regclass('public.sima_auto_answers') is null
