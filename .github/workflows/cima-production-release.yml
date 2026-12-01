@@ -1,0 +1,49 @@
+name: CIMA production release
+on:
+  push:
+    branches: [stabilize/cima-phase-1]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: delsa-cima-production-release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.repository == 'maxjomeh/delsa' && github.ref == 'refs/heads/stabilize/cima-phase-1' && vars.CIMA_RELEASE_ENABLED == 'true'
+    uses: ./.github/workflows/cima-release-checks.yml
+
+  release:
+    needs: checks
+    if: needs.checks.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: cima-production
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install Vercel CLI
+        run: npm install --prefix "$RUNNER_TEMP/cima-vercel" --no-audit --no-fund --save-exact vercel@48.8.0
+      - name: Verify the production catalog
+        env:
+          PGDATABASE: ${{ secrets.CIMA_CATALOG_DATABASE_URL }}
+          PGSSLMODE: verify-full
+          PGSSLROOTCERT: system
+        run: |
+          test -n "$PGDATABASE"
+          psql -X -v ON_ERROR_STOP=1 -f scripts/cima-production-catalog.sql
+      - name: Stage, smoke-test, promote and verify the exact build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
+        run: bash scripts/cima-production-release.sh

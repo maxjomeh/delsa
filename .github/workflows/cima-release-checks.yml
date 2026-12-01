@@ -5,10 +5,11 @@ on:
   pull_request:
     branches: [stabilize/cima-phase-1]
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: cima-checks-${{ github.ref }}
+  group: cima-checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   regression:
@@ -25,6 +26,8 @@ jobs:
       - run: npm run i18n:check
       - name: CIMA regression tests
         run: node --test tests/cima-*.test.mjs
+      - name: Website builder regressions
+        run: node --test supabase/tests/builder-*.test.cjs
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 10
