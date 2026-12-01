@@ -108,3 +108,64 @@ jobs:
           for suite in cima-topic-autonomy cima-topic-runtime cima-auto-send; do
             psql -X -v ON_ERROR_STOP=1 -f "supabase/tests/$suite.sql"
           done
+      - name: Verify rate limits and claims across PostgreSQL sessions
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -v cima_concurrency_setup=1 -f supabase/tests/cima-auto-send.sql
+          results=$(mktemp -d)
+          db() { psql -X -qAt -v ON_ERROR_STOP=1 "$@"; }
+          wait_for_marker() {
+            for attempt in {1..100}; do
+              if grep -qx ready "$1"; then return; fi
+              sleep 0.1
+            done
+            cat "$1" >&2
+            return 1
+          }
+          db >"$results/prepare" <<'SQL' &
+          begin;
+          set local request.jwt.claim.role = 'service_role';
+          select public.sima_prepare_auto_send('77777777-0000-0000-0000-000000000001')->>'queued';
+          \echo ready
+          select pg_sleep(3);
+          commit;
+          SQL
+          preparing=$!
+          wait_for_marker "$results/prepare"
+          db <<'SQL'
+          begin;
+          set local request.jwt.claim.role = 'service_role';
+          insert into public.sima_auto_answers(id,tenant_id,review_id,customer_id,topic_id,knowledge_entry_id,knowledge_revision,conversation_version,mode,status,answer_text)
+          select '77777777-0000-0000-0000-000000000002', tenant_id, 'd0000000-0000-0000-0000-0000000000d2',
+                 'c0000000-0000-0000-0000-0000000000c2', topic_id, knowledge_entry_id, knowledge_revision, 1, 'live', 'queued', answer_text
+          from public.sima_auto_answers where id='77777777-0000-0000-0000-000000000001';
+          do $$
+          begin
+            perform public.sima_prepare_auto_send('77777777-0000-0000-0000-000000000002');
+            raise exception 'competing send exceeded the hourly cap';
+          exception when raise_exception then
+            if sqlerrm <> 'hourly_cap_reached' then raise; end if;
+          end $$;
+          rollback;
+          SQL
+          wait "$preparing"
+          grep -qx true "$results/prepare"
+          db >"$results/first-claim" <<'SQL' &
+          begin;
+          set local request.jwt.claim.role = 'service_role';
+          select public.sima_claim_auto_send(outbox_id) is not null
+          from public.sima_auto_answers where id='77777777-0000-0000-0000-000000000001';
+          \echo ready
+          select pg_sleep(3);
+          commit;
+          SQL
+          claiming=$!
+          wait_for_marker "$results/first-claim"
+          db >"$results/second-claim" <<'SQL'
+          set request.jwt.claim.role = 'service_role';
+          select public.sima_claim_auto_send(outbox_id) is null
+          from public.sima_auto_answers where id='77777777-0000-0000-0000-000000000001';
+          SQL
+          wait "$claiming"
+          grep -qx t "$results/first-claim"
+          grep -qx t "$results/second-claim"
+          test "$(db -c "select count(*) from public.sima_message_outbox where status='sending' and attempt_count=1")" = 1
