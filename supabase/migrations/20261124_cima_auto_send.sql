@@ -145,6 +145,18 @@ end $function$;
 revoke all on function public.sima_prepare_auto_send(uuid) from public,anon,authenticated;
 grant execute on function public.sima_prepare_auto_send(uuid) to service_role;
 
+-- Keep the existing atomic claim implementation private. Human callers must not claim automatic items.
+alter function public.sima_claim_human_send(uuid) rename to sima_claim_outbox_internal;
+revoke all on function public.sima_claim_outbox_internal(uuid) from public,anon,authenticated,service_role;
+create function public.sima_claim_human_send(p_outbox_id uuid)
+returns jsonb language plpgsql security definer set search_path='' as $function$
+begin
+ if not exists(select 1 from public.sima_message_outbox where id=p_outbox_id and actor='human') then return null;end if;
+ return public.sima_claim_outbox_internal(p_outbox_id);
+end $function$;
+revoke all on function public.sima_claim_human_send(uuid) from public,anon,authenticated;
+grant execute on function public.sima_claim_human_send(uuid) to service_role;
+
 -- Claim for an automatic item: re-checks the kill switch at the last moment, then uses the same atomic claim as the human path.
 create or replace function public.sima_claim_auto_send(p_outbox_id uuid)
 returns jsonb language plpgsql security definer set search_path='' as $function$
@@ -183,7 +195,7 @@ begin
   update public.sima_message_outbox set status='rejected',provider_error_code=v_reason,updated_at=now() where id=o.id;
   return null;
  end if;
- return public.sima_claim_human_send(p_outbox_id);
+ return public.sima_claim_outbox_internal(p_outbox_id);
 end $function$;
 revoke all on function public.sima_claim_auto_send(uuid) from public,anon,authenticated;
 grant execute on function public.sima_claim_auto_send(uuid) to service_role;
