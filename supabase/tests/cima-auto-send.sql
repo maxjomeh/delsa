@@ -7,6 +7,7 @@ begin execute statement; return false; exception when others then return positio
 create function pg_temp.expect(ok boolean, label text) returns void language plpgsql as $$
 begin if ok is not true then raise exception 'FAILED: %', label; end if; end $$;
 
+
 -- ids
 create temp table ids as select
  'a0000000-0000-0000-0000-0000000000a1'::uuid tenant, 'a0000000-0000-0000-0000-0000000000a2'::uuid other_tenant,
@@ -18,6 +19,7 @@ create temp table ids as select
  '77777777-0000-0000-0000-000000000002'::uuid auto_answer2,
  'aaaaaaaaaaaaaaaaaaaaaaaa'::text account, 'bbbbbbbbbbbbbbbbbbbbbbbb'::text profile;
 grant select on ids to public;
+
 
 insert into public.profiles(id) select tenant from ids union all select other_tenant from ids;
 insert into public.store_products(id,name,service_code) select product,'CRM','crm' from ids;
@@ -46,7 +48,17 @@ select pg_temp.expect((select stage from public.sima_topics where topic_key='t_h
 insert into public.sima_auto_answers(id,tenant_id,review_id,customer_id,topic_id,knowledge_entry_id,knowledge_revision,conversation_version,mode,status,answer_text,confidence_lower_bound,threshold)
  select auto_answer,tenant,review,customer,topic,knowledge,1,1,'live','queued','ساعت کاری ما شنبه تا چهارشنبه ۹ تا ۱۷ است',0.93,0.90 from ids;
 
+
+\if :{?cima_concurrency_setup}
+-- CI commits synthetic fixtures in a disposable database for multi-session tests.
+update public.sima_autonomy_settings set auto_hourly_cap=1;
+commit;
+\quit
+\endif
+
+
 create function pg_temp.prepare() returns text language sql as $$ select 'select public.sima_prepare_auto_send(''77777777-0000-0000-0000-000000000001'')' $$;
+
 
 -- ---------- negatives: one change each, refused by the database ----------
 savepoint s;
@@ -54,10 +66,12 @@ set local request.jwt.claim.role = 'authenticated';
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'service_role_required'),'only the service role may prepare');
 rollback to s;
 
+
 savepoint s; delete from public.customer_subscriptions;
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'crm_access_denied'),'no active CRM subscription'); rollback to s;
 savepoint s; update public.customer_subscriptions set expires_at=now()-interval '1 minute';
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'crm_access_denied'),'expired CRM subscription'); rollback to s;
+
 
 savepoint s; update public.sima_autonomy_settings set auto_enabled=false;
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'tenant_automatic_replies_disabled'),'automatic replies off'); rollback to s;
@@ -66,10 +80,12 @@ select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'tenant_automatic_replie
 savepoint s; delete from public.sima_autonomy_settings where tenant_id='a0000000-0000-0000-0000-0000000000a1';
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'tenant_automatic_replies_disabled'),'no settings row means off'); rollback to s;
 
+
 savepoint s; update public.sima_topics set stage='suggest';
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'topic_not_automatic'),'topic not in stage auto'); rollback to s;
 savepoint s; update public.sima_topics set status='retired',stage='learning';
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'topic_not_automatic'),'retired topic'); rollback to s;
+
 
 savepoint s; update public.sima_knowledge_entries set answer='ساعت کاری ما ۱۰ تا ۲۰ است',status='draft',approved_at=null,revision=revision+1;   -- an edit, as the app does it
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'answer_not_approved_verbatim'),'knowledge edited after the decision'); rollback to s;
@@ -82,6 +98,7 @@ select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'answer_not_approved_ver
 savepoint s; update public.sima_auto_answers set knowledge_entry_id=knowledge_entry_id;   -- (entries are never deleted: revisions reference them; a missing entry is simulated by another tenant's id)
 select pg_temp.expect(pg_temp.refused($$select public.sima_prepare_auto_send('77777777-0000-0000-0000-000000000009')$$,'auto_answer_not_sendable'),'an unknown decision id is refused'); rollback to s;
 
+
 savepoint s; update public.sima_autonomy_settings set auto_hourly_cap=1;
 insert into public.sima_auto_answers(id,tenant_id,review_id,customer_id,topic_id,knowledge_entry_id,knowledge_revision,conversation_version,mode,status,answer_text)
  select auto_answer2,tenant,review2,customer2,topic,knowledge,1,1,'live','sent','ساعت کاری ما شنبه تا چهارشنبه ۹ تا ۱۷ است' from ids;
@@ -90,6 +107,7 @@ savepoint s; update public.sima_autonomy_settings set auto_customer_daily_cap=1;
 insert into public.sima_auto_answers(id,tenant_id,review_id,customer_id,topic_id,knowledge_entry_id,knowledge_revision,conversation_version,mode,status,answer_text)
  select auto_answer2,tenant,review,customer,topic,knowledge,1,2,'live','sent','ساعت کاری ما شنبه تا چهارشنبه ۹ تا ۱۷ است' from ids;
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'customer_daily_cap_reached'),'per-customer daily cap'); rollback to s;
+
 
 savepoint s; update public.crm_customers set do_not_contact=true where id='c0000000-0000-0000-0000-0000000000c1';
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'contact_forbidden'),'opted-out customer'); rollback to s;
@@ -122,10 +140,12 @@ insert into public.sima_auto_answers(id,tenant_id,review_id,customer_id,topic_id
  select auto_answer2,tenant,review2,customer2,topic,1,'live','blocked','["RISK:LIVE_PRICE_UNVERIFIED"]'::jsonb from ids;
 select pg_temp.expect(pg_temp.refused('select public.sima_prepare_auto_send(''77777777-0000-0000-0000-000000000002'')','auto_answer_not_sendable'),'a blocked decision can never be sent'); rollback to s;
 
+
 -- ---------- table-level guards ----------
 select pg_temp.expect(pg_temp.refused($$insert into public.sima_auto_answers(tenant_id,review_id,customer_id,topic_id,conversation_version,mode,status) values('a0000000-0000-0000-0000-0000000000a1','d0000000-0000-0000-0000-0000000000d2','c0000000-0000-0000-0000-0000000000c2','f0000000-0000-0000-0000-0000000000f1',1,'live','queued')$$,'sima_auto_answers_check'),'a live queued decision must carry the approved text and entry');
 select pg_temp.expect(pg_temp.refused($$insert into public.sima_auto_answers(tenant_id,review_id,customer_id,topic_id,knowledge_entry_id,conversation_version,mode,status,answer_text) values('a0000000-0000-0000-0000-0000000000a1','d0000000-0000-0000-0000-0000000000d1','c0000000-0000-0000-0000-0000000000c1','f0000000-0000-0000-0000-0000000000f1','b0000000-0000-0000-0000-0000000000b1',1,'live','queued','x')$$,'duplicate key'),'one decision per customer turn');
 select pg_temp.expect(pg_temp.refused($$update public.sima_auto_answers set answer_text='متن دیگر'$$,'auto_answer_identity_is_immutable'),'the audited text cannot change');
+
 
 -- ---------- the happy path ----------
 create temp table prepared as select public.sima_prepare_auto_send('77777777-0000-0000-0000-000000000001') as result;
@@ -134,6 +154,7 @@ select pg_temp.expect((select o.actor='cima_auto' and o.status='pending' and o.a
   from public.sima_message_outbox o where o.id=(select (result->>'outbox_id')::uuid from prepared)),'outbox item is automatic, pending, with the exact approved text and the trusted conversation');
 select pg_temp.expect((select outbox_id is not null from public.sima_auto_answers where id='77777777-0000-0000-0000-000000000001'),'the decision points to its outbox item');
 select pg_temp.expect(pg_temp.refused(pg_temp.prepare(),'auto_answer_not_sendable'),'a second prepare for the same decision is refused');
+
 
 -- ---------- claim: last-moment kill switch, human items excluded ----------
 select pg_temp.expect(public.sima_claim_human_send((select (result->>'outbox_id')::uuid from prepared)) is null,'human claim cannot bypass automatic checks');
@@ -147,6 +168,7 @@ rollback to c;
 savepoint c; update public.customer_subscriptions set expires_at=now()-interval '1 minute' where customer_id=(select tenant from ids);
 select pg_temp.expect(public.sima_claim_auto_send((select (result->>'outbox_id')::uuid from prepared)) is null,'expired subscription cannot claim');
 rollback to c;
+
 
 savepoint c; update public.sima_autonomy_settings set paused_at=now();
 select pg_temp.expect((select public.sima_claim_auto_send((select (result->>'outbox_id')::uuid from prepared)) is null),'a paused tenant cannot claim');
@@ -163,6 +185,7 @@ select pg_temp.expect((select result->>'body'='ساعت کاری ما شنبه �
 select pg_temp.expect((select status='sending' and attempt_count=1 from public.sima_message_outbox where id=(select (result->>'outbox_id')::uuid from prepared)),'claim moves it to sending exactly once');
 select pg_temp.expect((select public.sima_claim_auto_send((select (result->>'outbox_id')::uuid from prepared)) is null),'a second claim gets nothing (no double dispatch)');
 
+
 -- finalize with the existing human finalizer, then settle the decision
 select public.sima_finalize_human_send((select (result->>'outbox_id')::uuid from prepared),'accepted','provider-msg-1',null);
 update public.sima_auto_answers set status='sent' where id='77777777-0000-0000-0000-000000000001';
@@ -170,6 +193,7 @@ select pg_temp.expect((select state='resolved' from public.sima_human_review_cas
 select pg_temp.expect(pg_temp.refused($$update public.sima_auto_answers set status='queued'$$,'auto_answer_status_transition_refused'),'a sent decision cannot go back');
 update public.sima_auto_answers set wrong_marked_at=now() where id='77777777-0000-0000-0000-000000000001';
 select pg_temp.expect(pg_temp.refused($$update public.sima_auto_answers set wrong_marked_at=null$$,'auto_answer_wrong_mark_is_final'),'a wrong mark is final');
+
 
 -- ---------- privileges ----------
 reset role; set local request.jwt.claim.role = 'service_role';
@@ -181,6 +205,7 @@ reset role;
 set local role anon;
 select pg_temp.expect(pg_temp.refused('select public.sima_prepare_auto_send(gen_random_uuid())','permission denied'),'anon cannot call prepare');
 reset role;
+
 
 select 'PASS: cima auto send schema' as result;
 rollback;
