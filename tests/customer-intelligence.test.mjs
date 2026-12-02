@@ -82,13 +82,13 @@ test('untrusted timestamps cannot overtake latest verified outbound reply',()=>{
  assert.deepEqual(p.needs.map(x=>x.key),['stock']);
  assert.equal(p.interactionCount,2);
 });
-test('attachment-only inbound is not treated as unanswered text',()=>{
+test('attachment-only inbound remains visible for manual review',()=>{
  const p=customerIntelligence([client],[item({
   id:'attachment',direction:'inbound',kind:'message',
   body:'[پیام دارای فایل یا رسانه بدون متن]',occurred_at:'2026-10-19T07:00:00Z'
  })],[],[],[],[],NOW)[0];
- assert.equal(p.needsReply,false);
- assert.equal(p.next.kind,'none');
+ assert.equal(p.needsReply,true);
+ assert.equal(p.next.kind,'reply');
  assert.deepEqual(p.needs,[]);
 });
 test('contact opt-out removes reply alerts and actionable need cards',()=>{
@@ -100,4 +100,11 @@ test('contact opt-out removes reply alerts and actionable need cards',()=>{
  assert.deepEqual(p.needs,[]);
  assert.equal(p.next.kind,'blocked');
  assert.deepEqual(rankCustomers([p],'needs_reply'),[]);
+});
+
+test('internal notes do not clear unanswered messages or reuse stale needs',()=>{
+ const rows=[item({id:'old',kind:'message',direction:'inbound',body:'قیمت؟',occurred_at:'2026-10-18T07:00:00Z'}),item({id:'new',kind:'message',direction:'inbound',body:'سلام',occurred_at:'2026-10-19T06:00:00Z'}),item({id:'note',kind:'note',direction:'outbound',body:'یادداشت',occurred_at:'2026-10-19T07:00:00Z'})];
+ const p=customerIntelligence([client],rows,[],[],[],[],NOW)[0];
+ assert.equal(p.needsReply,true);
+ assert.equal(p.next.title,'پاسخ به آخرین پیام مشتری');
 });
