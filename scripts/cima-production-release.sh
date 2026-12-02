@@ -27,6 +27,12 @@ vercel_api() {
 }
 
 verify_head
+if ! project=$(vercel_api "v9/projects/$VERCEL_PROJECT_ID"); then
+  echo 'The release token could not read the Delsa project in its configured Vercel team.' >&2
+  exit 1
+fi
+jq -e --arg id "$VERCEL_PROJECT_ID" --arg org "$VERCEL_ORG_ID" \
+  '.id == $id and .accountId == $org and .name == "delsa"' <<<"$project" >/dev/null
 git archive "$GITHUB_SHA" | tar -x -C "$source_dir"
 mkdir -p "$source_dir/.vercel" "$source_dir/app$probe"
 jq -n --arg org "$VERCEL_ORG_ID" --arg project "$VERCEL_PROJECT_ID" \
@@ -43,7 +49,7 @@ ROUTE
 
 deployment_url=$(
   cd "$source_dir"
-  "$vercel" deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN" --meta "cimaReleaseSha=$GITHUB_SHA"
+  "$vercel" deploy --prod --skip-domain --yes --scope maxjomehs-projects --token "$VERCEL_TOKEN" --meta "cimaReleaseSha=$GITHUB_SHA"
 )
 [[ "$deployment_url" =~ ^https://[a-z0-9-]+\.vercel\.app$ ]]
 deployment=$(vercel_api "v13/deployments/${deployment_url#https://}")
@@ -76,7 +82,7 @@ verify_head
 
 (
   cd "$source_dir"
-  "$vercel" promote "$deployment_id" --yes --token "$VERCEL_TOKEN"
+  "$vercel" promote "$deployment_id" --yes --scope maxjomehs-projects --token "$VERCEL_TOKEN"
 )
 
 for attempt in {1..12}; do
