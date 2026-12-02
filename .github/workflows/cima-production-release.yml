@@ -39,11 +39,12 @@ jobs:
         run: |
           test -n "$PGPASSWORD" || { echo "Missing CIMA_CATALOG_DATABASE_PASSWORD environment secret" >&2; exit 1; }
           psql -X -v ON_ERROR_STOP=1 -f scripts/cima-production-catalog.sql
-      - name: Stage and smoke-test the exact build
+      - name: Stage, smoke-test, and promote only an explicitly selected commit
         env:
           GH_TOKEN: ${{ github.token }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          CIMA_PROMOTION_SHA: ${{ vars.CIMA_PROMOTION_SHA }}
           VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
         run: bash scripts/cima-production-release.sh

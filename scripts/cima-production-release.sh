@@ -107,3 +107,31 @@ fi
 verify_head
 
 printf 'Staged build passed smoke tests for %s. Production aliases were not changed.\n' "$GITHUB_SHA" >>"$GITHUB_STEP_SUMMARY"
+
+if [[ -z "${CIMA_PROMOTION_SHA:-}" || "$CIMA_PROMOTION_SHA" != "$GITHUB_SHA" ]]; then
+  exit 0
+fi
+
+verify_head
+status=$(curl --silent --show-error --max-time 30 --output "$response_dir/promote.json" \
+  --write-out '%{http_code}' -X POST -H "Authorization: Bearer $VERCEL_TOKEN" \
+  "https://api.vercel.com/v10/projects/$VERCEL_PROJECT_ID/promote/$deployment_id?teamId=$VERCEL_ORG_ID")
+if [[ "$status" != 2* ]]; then
+  printf 'Vercel rejected promotion of %s (HTTP %s).\n' "$deployment_id" "$status" >&2
+  jq -r '.error.code // "unknown" | select(type == "string" and test("^[A-Za-z0-9_]+$"))' "$response_dir/promote.json" >&2
+  exit 1
+fi
+
+printf 'Vercel accepted promotion of %s. Verifying live production.\n' "$deployment_id"
+for attempt in {1..18}; do
+  if vercel_api "v4/aliases/www.delsaai.ir" |
+      jq -e --arg id "$deployment_id" '.deploymentId == $id' >/dev/null &&
+      smoke 'https://www.delsaai.ir'; then
+    printf 'Verified production serves deployment %s at commit %s.\n' "$deployment_id" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+    exit 0
+  fi
+  sleep 10
+done
+
+printf 'Promotion was accepted for %s but live verification did not pass. Inspect the active deployment.\n' "$deployment_id" >&2
+exit 1
