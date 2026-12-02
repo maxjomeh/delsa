@@ -68,10 +68,19 @@ done
 
 deployment_host=$(jq -er --arg sha "$GITHUB_SHA" --arg project "$VERCEL_PROJECT_ID" '
   select(.projectId == $project and .name == "delsa" and .target == "production"
-    and .readyState == "READY" and .meta.cimaReleaseSha == $sha and .aliasAssigned == false)
+    and .readyState == "READY" and .meta.githubCommitSha == $sha
+    and .meta.githubOrg == "maxjomeh" and .meta.githubRepo == "delsa")
   | .url' <<<"$deployment")
 [[ "$deployment_host" =~ ^[a-z0-9-]+\.vercel\.app$ ]]
 deployment_url="https://$deployment_host"
+aliases=$(vercel_api "v2/deployments/$deployment_id/aliases")
+if ! jq -e '
+  (.aliases | type == "array") and
+  all(.aliases[]; .alias == "delsa-git-stabilize-cima-phase-1-maxjomehs-projects.vercel.app")
+' <<<"$aliases" >/dev/null; then
+  echo 'The staged deployment has an unexpected alias. Stop and inspect Vercel.' >&2
+  exit 1
+fi
 printf 'Staged deployment %s (%s)\n\n' "$deployment_id" "$deployment_url" >> "$GITHUB_STEP_SUMMARY"
 
 smoke() {
@@ -91,7 +100,10 @@ staged_headers=()
 if [[ -n "${VERCEL_PROTECTION_BYPASS:-}" ]]; then
   staged_headers=(-H "x-vercel-protection-bypass: $VERCEL_PROTECTION_BYPASS")
 fi
-smoke "$deployment_url" "${staged_headers[@]}"
+if ! smoke "$deployment_url" "${staged_headers[@]}"; then
+  echo 'Staged deployment smoke checks failed. Protected deployments require the GitHub environment secret VERCEL_PROTECTION_BYPASS.' >&2
+  exit 1
+fi
 verify_head
 
 printf 'Staged build passed smoke tests for %s. Production aliases were not changed.\n' "$GITHUB_SHA" >>"$GITHUB_STEP_SUMMARY"
