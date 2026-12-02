@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {customerIntelligence,rankCustomers,detectCustomerNeeds,conversationOverview} from '../lib/crm/customer-intelligence.mjs';
+import {customerIntelligence,rankCustomers,detectCustomerNeeds,conversationOverview,customerMemory} from '../lib/crm/customer-intelligence.mjs';
 const NOW=Date.parse('2026-10-19T08:00:00Z');
 const client={id:'c1',tenant_id:'t1',name:'مشتری نمونه',phone:'09123456789',status:'active',tags:'دوستدار محصول'};
 const other={id:'c2',tenant_id:'t1',name:'مشتری دوم',status:'new'};
@@ -122,4 +122,18 @@ test('conversation overview does not assert ordering for equal timestamps',()=>{
  const at='2026-10-19T07:00:00Z';
  assert.equal(conversationOverview([{kind:'message',direction:'inbound',occurred_at:at},{kind:'message',direction:'outbound',occurred_at:at}]).status,'uncertain');
  assert.equal(conversationOverview([]).status,'no_history');
+});
+
+test('memory separates confirmed values, proposed corrections and unverified profile data',()=>{
+ const customer={...client,custom_fields:{color:'blue',size:'M',brand:'sample'}};
+ const fields=['color','size','brand'].map(key=>({id:key,key,label:key,enabled:true,tenant_id:'t1'}));
+ const states=[{customer_id:'c1',tenant_id:'t1',field_id:'color',status:'confirmed',source_quote:'blue'},{customer_id:'c1',tenant_id:'t1',field_id:'size',status:'review',proposed_value:'L'},{customer_id:'c1',tenant_id:'t2',field_id:'brand',status:'confirmed'}];
+ const queue=[{customer_id:'c1',question:'Which model?'}];
+ const m=customerMemory(customer,fields,states,queue);
+ assert.equal(m.confirmed[0].value,'blue');
+ assert.equal(m.pending[0].value,'M');
+ assert.equal(m.pending[0].proposed,'L');
+ assert.equal(m.unverified[0].value,'sample');
+ assert.equal(m.next.question,'Which model?');
+ assert.equal(customerMemory({...customer,do_not_contact:true},fields,states,queue).next,null);
 });
