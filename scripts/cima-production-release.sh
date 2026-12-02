@@ -33,6 +33,16 @@ if ! project=$(vercel_api "v9/projects/$VERCEL_PROJECT_ID"); then
 fi
 jq -e --arg id "$VERCEL_PROJECT_ID" --arg org "$VERCEL_ORG_ID" \
   '.id == $id and .accountId == $org and .name == "delsa"' <<<"$project" >/dev/null
+if ! user_status=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' \
+  -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v2/user"); then
+  echo 'Could not reach the Vercel identity endpoint.' >&2
+  exit 1
+fi
+printf 'Vercel project access: passed. Vercel user lookup: HTTP %s.\n' "$user_status"
+if [[ "$user_status" != 200 ]]; then
+  echo 'The token can read the team project but Vercel cannot resolve its user identity.' >&2
+  exit 1
+fi
 git archive "$GITHUB_SHA" | tar -x -C "$source_dir"
 mkdir -p "$source_dir/.vercel" "$source_dir/app$probe"
 jq -n --arg org "$VERCEL_ORG_ID" --arg project "$VERCEL_PROJECT_ID" \
@@ -79,6 +89,11 @@ if [[ -n "${VERCEL_PROTECTION_BYPASS:-}" ]]; then
 fi
 smoke "$deployment_url" "${staged_headers[@]}"
 verify_head
+
+if [[ "${CIMA_PROMOTE_APPROVED_BUILD:-false}" != true ]]; then
+  printf 'Staging and smoke checks passed. No production alias was changed.\n' >> "$GITHUB_STEP_SUMMARY"
+  exit 0
+fi
 
 (
   cd "$source_dir"
