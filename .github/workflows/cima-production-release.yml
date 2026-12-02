@@ -1,0 +1,50 @@
+name: CIMA production release
+on:
+  push:
+    branches: [stabilize/cima-phase-1]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: delsa-cima-production-release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.repository == 'maxjomeh/delsa' && github.ref == 'refs/heads/stabilize/cima-phase-1' && vars.CIMA_RELEASE_ENABLED == 'true'
+    uses: ./.github/workflows/cima-release-checks.yml
+
+  release:
+    needs: checks
+    if: needs.checks.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: cima-production
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the production catalog
+        env:
+          PGHOST: aws-0-eu-central-1.pooler.supabase.com
+          PGPORT: '5432'
+          PGDATABASE: postgres
+          PGUSER: cima_release_ci.ujsflbpseapemogybrgy
+          PGPASSWORD: ${{ secrets.CIMA_CATALOG_DATABASE_PASSWORD }}
+          PGCONNECT_TIMEOUT: '15'
+          PGSSLMODE: verify-full
+          PGSSLROOTCERT: ${{ github.workspace }}/scripts/certs/supabase-prod-ca-2021.crt
+        run: |
+          test -n "$PGPASSWORD" || { echo "Missing CIMA_CATALOG_DATABASE_PASSWORD environment secret" >&2; exit 1; }
+          psql -X -v ON_ERROR_STOP=1 -f scripts/cima-production-catalog.sql
+      - name: Stage, smoke-test, and promote only an explicitly selected commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          CIMA_PROMOTION_SHA: ${{ vars.CIMA_PROMOTION_SHA }}
+          VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
+        run: bash scripts/cima-production-release.sh
