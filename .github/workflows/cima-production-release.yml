@@ -40,7 +40,7 @@ jobs:
           PGPASSWORD: ${{ secrets.CIMA_CATALOG_DATABASE_PASSWORD }}
           PGCONNECT_TIMEOUT: '15'
           PGSSLMODE: verify-full
-          PGSSLROOTCERT: system
+          PGSSLROOTCERT: ${{ github.workspace }}/scripts/certs/supabase-prod-ca-2021.crt
         run: |
           test -n "$PGPASSWORD" || { echo "Missing CIMA_CATALOG_DATABASE_PASSWORD environment secret" >&2; exit 1; }
           psql -X -v ON_ERROR_STOP=1 -f scripts/cima-production-catalog.sql
