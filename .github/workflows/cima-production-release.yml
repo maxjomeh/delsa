@@ -33,12 +33,12 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/cima-vercel" --no-audit --no-fund --save-exact vercel@48.8.0
       - name: Verify the production catalog
         env:
-          PGDATABASE: ${{ secrets.CIMA_CATALOG_DATABASE_URL }}
+          CIMA_CATALOG_DATABASE_URL: ${{ secrets.CIMA_CATALOG_DATABASE_URL }}
           PGSSLMODE: verify-full
           PGSSLROOTCERT: system
         run: |
-          test -n "$PGDATABASE"
-          psql -X -v ON_ERROR_STOP=1 -f scripts/cima-production-catalog.sql
+          test -n "$CIMA_CATALOG_DATABASE_URL"
+          psql -X --dbname="$CIMA_CATALOG_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/cima-production-catalog.sql
       - name: Stage, smoke-test, promote and verify the exact build
         env:
           GH_TOKEN: ${{ github.token }}
