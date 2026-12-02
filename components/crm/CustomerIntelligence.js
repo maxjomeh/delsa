@@ -6,7 +6,7 @@ import {
  Sparkles,Pencil,Phone,Instagram,MapPin,StickyNote,CheckCircle2,
  ArrowRight,ChevronLeft,Clock3,ShieldAlert,Send,UserRound
 } from 'lucide-react';
-import {customerIntelligence,rankCustomers} from '../../lib/crm/customer-intelligence.mjs';
+import {customerIntelligence,rankCustomers,customerMemory} from '../../lib/crm/customer-intelligence.mjs';
 import styles from './CustomerIntelligence.module.css';
 import HistorySyncPanel from './HistorySyncPanel';
 import {socialProfile} from '../../lib/crm/social-profile.mjs';
@@ -28,7 +28,7 @@ function CustomerAvatar({customer,large=false}){
   {valid&&!failed?<img src={url} alt={`تصویر پروفایل ${customer.name}`} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:initials(customer.name)}
  </span>;
 }
-export default function CustomerIntelligence({db,userId,customers,interactions,orders,leads,tasks,informationQueue,fields,onAdd,onEdit,onRefresh}){
+export default function CustomerIntelligence({db,userId,customers,interactions,orders,leads,tasks,informationQueue,informationStates=[],fields,onAdd,onEdit,onRefresh}){
  const [query,setQuery]=useState('');
  const [filter,setFilter]=useState('all');
  const [selectedId,setSelectedId]=useState('');
@@ -133,6 +133,7 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
       {!!customer.tags?.trim()&&<div className={styles.tags}>{customer.tags.split(/[,،]/).map(t=>t.trim()).filter(Boolean).slice(0,16).map(t=><span key={t}>{t}</span>)}</div>}
       {!!customer.notes?.trim()&&<div className={styles.noteBox}><StickyNote size={16}/><div><strong>یادداشت پرونده</strong><p>{customer.notes}</p></div></div>}
       {!!customFields.length&&<><div className={styles.groupTitle}><h4>اطلاعات اختصاصی</h4><small>{readable(customFields.length)} فیلد</small></div><div className={styles.dynamicFields}>{customFields.map(([k,v])=><div key={k}><small>{labels.get(k)||k}</small><strong>{Array.isArray(v)?v.join('، '):String(v)}</strong></div>)}</div></>}
+      <MemoryOverview memory={customerMemory(customer,fields,informationStates,informationQueue)}/>
       <div className={styles.groupTitle}><h4><MessageSquare size={15}/> خلاصهٔ گفت‌وگو</h4><small>بر اساس پیام‌های بارگذاری‌شده</small></div>
       <ConversationOverview overview={selected.conversation}/>
       <div className={styles.groupTitle}><h4><Sparkles size={15}/> نیازهای مطرح‌شده در پیام‌ها</h4><small>قواعد متنی قابل‌ردیابی</small></div>
@@ -215,5 +216,13 @@ function ConversationOverview({overview}){
  return <section aria-label="خلاصهٔ گفت‌وگو">
   <p className={styles.emptyText}>{statuses[overview.status]} · {readable(overview.messageCount)} پیام</p>
   <div className={styles.needGrid}>{[['آخرین پیام مشتری',overview.lastInbound],['آخرین پیام ارسالی',overview.lastOutbound]].map(([label,item])=><article key={label} className={styles.needItem}><strong>{label}</strong><p>{item?.text||'متن ثبت نشده'}</p>{item&&<small>{stamp(item.at)} · {item.channel}</small>}</article>)}</div>
+ </section>;
+}
+
+function MemoryOverview({memory}){
+ const display=v=>Array.isArray(v)?v.join('، '):v==null||v===''?'ثبت نشده':String(v);
+ return <section aria-label="حافظه مشتری"><div className={styles.groupTitle}><h4>حافظهٔ مشتری</h4><small>اطلاعات ثبت‌شده و شواهد موجود</small></div>
+ <div className={styles.needGrid}>{[['تأیید شده',memory.confirmed],['نیازمند بررسی',memory.pending],['بدون تأیید ثبت‌شده',memory.unverified]].map(([label,items])=><article key={label} className={styles.needItem}><strong>{label} · {readable(items.length)}</strong>{items.slice(0,10).map(f=><div key={f.id}><p>{f.label}: {display(f.value)}</p>{label==='نیازمند بررسی'&&<p>پیشنهاد: {display(f.proposed)}</p>}{f.quote&&<small>«{f.quote}»</small>}</div>)}{items.length>10&&<small>موارد بیشتر در بخش اطلاعات مشتریان</small>}</article>)}</div>
+ {memory.next&&<div className={styles.noteBox}><MessageSquare size={16}/><div><strong>اطلاعات تکمیلی پیشنهادی</strong><p>{memory.next.question}</p><small>اختیاری؛ پس از پاسخ به درخواست اصلی مشتری</small></div></div>}
  </section>;
 }
