@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {customerIntelligence,rankCustomers,detectCustomerNeeds} from '../lib/crm/customer-intelligence.mjs';
+import {customerIntelligence,rankCustomers,detectCustomerNeeds,conversationOverview} from '../lib/crm/customer-intelligence.mjs';
 const NOW=Date.parse('2026-10-19T08:00:00Z');
 const client={id:'c1',tenant_id:'t1',name:'مشتری نمونه',phone:'09123456789',status:'active',tags:'دوستدار محصول'};
 const other={id:'c2',tenant_id:'t1',name:'مشتری دوم',status:'new'};
@@ -107,4 +107,19 @@ test('internal notes do not clear unanswered messages or reuse stale needs',()=>
  const p=customerIntelligence([client],rows,[],[],[],[],NOW)[0];
  assert.equal(p.needsReply,true);
  assert.equal(p.next.title,'پاسخ به آخرین پیام مشتری');
+});
+
+test('conversation overview preserves source excerpts and ignores internal notes',()=>{
+ const rows=[item({id:'i',kind:'message',direction:'inbound',body:'موجودی دارید؟',occurred_at:'2026-10-19T07:00:00Z'}),item({id:'o',kind:'message',direction:'outbound',body:'سلام',occurred_at:'2026-10-19T06:00:00Z'}),item({id:'n',kind:'note',direction:'outbound',body:'private note',occurred_at:'2026-10-19T08:00:00Z'})];
+ const overview=conversationOverview(rows);
+ assert.equal(overview.status,'awaiting_review');
+ assert.equal(overview.lastInbound.id,'i');
+ assert.equal(overview.lastOutbound.text,'سلام');
+ assert.equal(overview.messageCount,2);
+ assert.equal(conversationOverview(rows,true).status,'blocked');
+});
+test('conversation overview does not assert ordering for equal timestamps',()=>{
+ const at='2026-10-19T07:00:00Z';
+ assert.equal(conversationOverview([{kind:'message',direction:'inbound',occurred_at:at},{kind:'message',direction:'outbound',occurred_at:at}]).status,'uncertain');
+ assert.equal(conversationOverview([]).status,'no_history');
 });
