@@ -32,7 +32,15 @@ const interactions=[
  {id:id(205),tenant_id:tenant,customer_id:id(4),kind:'message',direction:'inbound',channel:'instagram',body:'قیمت چند است؟',occurred_at:timestamp}
 ];
 const tasks=[{id:id(301),tenant_id:tenant,customer_id:id(4),title:'پیگیری ممنوع برای عدم تماس',status:'scheduled',due_at:'2026-11-30T10:00:00Z',created_at:timestamp}];
-const mockDb={from(){return {select(){return {eq(){return this;},order(){return this;},range(){return Promise.resolve({data:[],error:null});}}};}};}};
+const mockDb={
+ from:()=>({
+  select:()=>({
+   eq(){return this;},
+   order(){return this;},
+   range(){return Promise.resolve({data:[],error:null});}
+  })
+ })
+};
 
 export default function Phase2QaFixture(){
  return <main dir="rtl" style={{maxWidth:1600,margin:'0 auto',padding:'20px 12px'}}>
