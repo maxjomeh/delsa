@@ -88,7 +88,7 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
  }
  const counts={
   needs_reply:profiles.filter(p=>p.needsReply).length,
-  followups:profiles.filter(p=>p.overdue||p.scheduled.length>0).length,
+  followups:profiles.filter(p=>!p.customer.do_not_contact&&(p.overdue||p.scheduled.length>0)).length,
   buyers:profiles.filter(p=>p.orderCount>0).length,
   opportunities:profiles.filter(p=>p.opportunities.length>0).length,
   quiet:profiles.filter(p=>p.score===null).length
@@ -133,6 +133,8 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
       {!!customer.tags?.trim()&&<div className={styles.tags}>{customer.tags.split(/[,،]/).map(t=>t.trim()).filter(Boolean).slice(0,16).map(t=><span key={t}>{t}</span>)}</div>}
       {!!customer.notes?.trim()&&<div className={styles.noteBox}><StickyNote size={16}/><div><strong>یادداشت پرونده</strong><p>{customer.notes}</p></div></div>}
       {!!customFields.length&&<><div className={styles.groupTitle}><h4>اطلاعات اختصاصی</h4><small>{readable(customFields.length)} فیلد</small></div><div className={styles.dynamicFields}>{customFields.map(([k,v])=><div key={k}><small>{labels.get(k)||k}</small><strong>{Array.isArray(v)?v.join('، '):String(v)}</strong></div>)}</div></>}
+      <div className={styles.groupTitle}><h4><MessageSquare size={15}/> خلاصهٔ گفت‌وگو</h4><small>بر اساس پیام‌های بارگذاری‌شده</small></div>
+      <ConversationOverview overview={selected.conversation}/>
       <div className={styles.groupTitle}><h4><Sparkles size={15}/> نیازهای مطرح‌شده در پیام‌ها</h4><small>قواعد متنی قابل‌ردیابی</small></div>
       {selected.needs?.length?<div className={styles.needGrid}>{selected.needs.map(need=><article key={need.key} className={styles.needItem}><strong>{need.label}</strong><p>«{need.evidence}»</p><small>{stamp(need.at)} · پیام دریافتی</small></article>)}</div>:<p className={styles.emptyText}>هنوز نشانهٔ قابل اتکایی از نیاز مشتری در پیام‌های ثبت‌شده پیدا نشده است.</p>}
       <div className={styles.groupTitle}><h4>فرصت‌های فروش</h4><small>{readable(selected.opportunities.length)} فرصت باز</small></div>
@@ -205,4 +207,13 @@ function CustomerFullHistory({db,tenantId,customerId,fallback,filter}){
 function History({items}){
  if(!items.length)return <div className={styles.emptyHistory}>هنوز فعالیتی در تاریخچهٔ این مشتری ثبت نشده است.</div>;
  return <div className={styles.history}>{items.map((item,i)=><article key={item.id||i} className={styles.event}><span className={styles.eventDot}>{item.type==='order'?<ShoppingBag size={14}/>:item.type==='task'?<CalendarClock size={14}/>:item.type==='lead'?<TrendingUp size={14}/>:<MessageSquare size={14}/>}</span><div><div className={styles.eventHeading}><strong>{item.label}</strong><small>{stamp(item.at)}</small></div><p>{item.text}</p>{item.channel&&<small>{item.channel} · {item.kind==='note'?'یادداشت داخلی':item.direction==='inbound'?'دریافتی':'ارسالی/ثبت‌شده'}</small>}</div></article>)}</div>;
+}
+
+function ConversationOverview({overview}){
+ if(!overview)return null;
+ const statuses={blocked:'عدم تماس',no_history:'پیامی ثبت نشده',uncertain:'ترتیب پیام‌ها نامشخص است',awaiting_review:'آخرین پیام دریافتی؛ نیازمند بررسی',last_outbound:'آخرین پیام ثبت‌شده ارسالی است'};
+ return <section aria-label="خلاصهٔ گفت‌وگو">
+  <p className={styles.emptyText}>{statuses[overview.status]} · {readable(overview.messageCount)} پیام</p>
+  <div className={styles.needGrid}>{[['آخرین پیام مشتری',overview.lastInbound],['آخرین پیام ارسالی',overview.lastOutbound]].map(([label,item])=><article key={label} className={styles.needItem}><strong>{label}</strong><p>{item?.text||'متن ثبت نشده'}</p>{item&&<small>{stamp(item.at)} · {item.channel}</small>}</article>)}</div>
+ </section>;
 }
