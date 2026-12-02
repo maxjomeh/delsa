@@ -69,3 +69,35 @@ test('note, outbound texts and attachment-only messages are not invented needs',
  ];
  assert.deepEqual(detectCustomerNeeds(rows),[]);
 });
+
+test('untrusted timestamps cannot overtake latest verified outbound reply',()=>{
+ const rows=[
+  item({id:'recent',direction:'outbound',kind:'message',body:'پاسخ ارسال شد',occurred_at:'2026-10-19T07:00:00Z'}),
+  item({id:'undated',direction:'inbound',kind:'message',body:'قیمت چنده؟',occurred_at:'bad-date'}),
+  item({id:'older',direction:'inbound',kind:'message',body:'موجودی؟',occurred_at:'2026-10-18T07:00:00Z'})
+ ];
+ const p=customerIntelligence([client],rows,[],[],[],[],NOW)[0];
+ assert.equal(p.needsReply,false);
+ assert.equal(p.latest.id,'recent');
+ assert.deepEqual(p.needs.map(x=>x.key),['stock']);
+ assert.equal(p.interactionCount,2);
+});
+test('attachment-only inbound is not treated as unanswered text',()=>{
+ const p=customerIntelligence([client],[item({
+  id:'attachment',direction:'inbound',kind:'message',
+  body:'[پیام دارای فایل یا رسانه بدون متن]',occurred_at:'2026-10-19T07:00:00Z'
+ })],[],[],[],[],NOW)[0];
+ assert.equal(p.needsReply,false);
+ assert.equal(p.next.kind,'none');
+ assert.deepEqual(p.needs,[]);
+});
+test('contact opt-out removes reply alerts and actionable need cards',()=>{
+ const p=customerIntelligence([{...client,do_not_contact:true}],[item({
+  id:'inbound',direction:'inbound',kind:'message',
+  body:'قیمت چنده؟',occurred_at:'2026-10-19T07:00:00Z'
+ })],[],[],[],[],NOW)[0];
+ assert.equal(p.needsReply,false);
+ assert.deepEqual(p.needs,[]);
+ assert.equal(p.next.kind,'blocked');
+ assert.deepEqual(rankCustomers([p],'needs_reply'),[]);
+});
