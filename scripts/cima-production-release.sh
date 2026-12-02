@@ -97,13 +97,50 @@ smoke() {
 }
 
 staged_headers=()
+share_token=''
+patch_stage_access() {
+  curl --fail --silent --show-error --max-time 20 -X PATCH \
+    -H "Authorization: Bearer $VERCEL_TOKEN" -H 'Content-Type: application/json' \
+    --data "$1" "https://api.vercel.com/aliases/$deployment_id/protection-bypass?teamId=$VERCEL_ORG_ID"
+}
+
+revoke_stage_access() {
+  if [[ -n "$share_token" ]]; then
+    patch_stage_access "$(jq -cn --arg secret "$share_token" \
+      '{revoke:{secret:$secret,regenerate:false}}')" >/dev/null || return 1
+    share_token=''
+  fi
+}
+cleanup() {
+  revoke_stage_access || echo 'Could not revoke the staging link. Its five-minute expiry still applies.' >&2
+  rm -rf "$response_dir"
+}
+trap cleanup EXIT
+
 if [[ -n "${VERCEL_PROTECTION_BYPASS:-}" ]]; then
   staged_headers=(-H "x-vercel-protection-bypass: $VERCEL_PROTECTION_BYPASS")
+else
+  access=$(patch_stage_access '{"ttl":300}') || {
+    echo 'Vercel denied temporary access to the staged deployment.' >&2
+    exit 1
+  }
+  share_token=$(jq -er '
+    [ .protectionBypass | to_entries[]
+      | select(.value.scope == "shareable-link")
+      | select((.value.expires - (.value.createdAt / 1000)) > 0
+          and (.value.expires - (.value.createdAt / 1000)) <= 301) | .key ]
+    | if length == 1 then .[0] else error("Expected one time-limited staging link") end
+  ' <<<"$access")
+  [[ "$share_token" =~ ^[A-Za-z0-9_-]+$ ]]
+  printf '::add-mask::%s\n' "$share_token"
+  staged_headers=(--get --data-urlencode "x-vercel-protection-bypass=$share_token")
 fi
+
 if ! smoke "$deployment_url" "${staged_headers[@]}"; then
-  echo 'Staged deployment smoke checks failed. Protected deployments require the GitHub environment secret VERCEL_PROTECTION_BYPASS.' >&2
+  echo 'Staged deployment smoke checks failed.' >&2
   exit 1
 fi
+revoke_stage_access
 verify_head
 
 printf 'Staged build passed smoke tests for %s. Production aliases were not changed.\n' "$GITHUB_SHA" >>"$GITHUB_STEP_SUMMARY"
