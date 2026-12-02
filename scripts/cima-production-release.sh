@@ -5,11 +5,8 @@ set -euo pipefail
 : "${VERCEL_ORG_ID:?Set the Delsa Vercel owner ID}"
 : "${VERCEL_PROJECT_ID:?Set the Delsa Vercel project ID}"
 
-source_dir=$(mktemp -d)
 response_dir=$(mktemp -d)
-trap 'rm -rf "$source_dir" "$response_dir"' EXIT
-vercel="$RUNNER_TEMP/cima-vercel/node_modules/.bin/vercel"
-production_url=https://www.delsaai.ir
+trap 'rm -rf "$response_dir"' EXIT
 probe=/api/cima-release-verification
 
 verify_head() {
@@ -33,41 +30,48 @@ if ! project=$(vercel_api "v9/projects/$VERCEL_PROJECT_ID"); then
 fi
 jq -e --arg id "$VERCEL_PROJECT_ID" --arg org "$VERCEL_ORG_ID" \
   '.id == $id and .accountId == $org and .name == "delsa"' <<<"$project" >/dev/null
-if ! user_status=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' \
-  -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v2/user"); then
-  echo 'Could not reach the Vercel identity endpoint.' >&2
+if ! jq -e '.autoAssignCustomDomains == false' <<<"$project" >/dev/null; then
+  echo 'Automatic production domain assignment must be disabled before staging.' >&2
   exit 1
 fi
-printf 'Vercel project access: passed. Vercel user lookup: HTTP %s.\n' "$user_status"
-if [[ "$user_status" != 200 ]]; then
-  echo 'The token can read the team project but Vercel cannot resolve its user identity.' >&2
+
+payload=$(jq -n --arg project "$VERCEL_PROJECT_ID" --arg sha "$GITHUB_SHA" \
+  --arg ref "${GITHUB_REF#refs/heads/}" '
+  {name:"delsa",project:$project,target:"production",autoAssignCustomDomains:false,
+   gitSource:{type:"github",repoId:1300139023,ref:$ref,sha:$sha},
+   meta:{cimaReleaseSha:$sha}}')
+status=$(curl --silent --show-error --max-time 30 --output "$response_dir/create.json" \
+  --write-out '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" \
+  -H 'Content-Type: application/json' --data "$payload" \
+  "https://api.vercel.com/v13/deployments?teamId=$VERCEL_ORG_ID")
+if [[ "$status" != 2* ]]; then
+  printf 'Vercel rejected the staged deployment request (HTTP %s).\n' "$status" >&2
+  jq -r '.error.code // "unknown" | select(type == "string" and test("^[A-Za-z0-9_]+$"))' "$response_dir/create.json" >&2
   exit 1
 fi
-git archive "$GITHUB_SHA" | tar -x -C "$source_dir"
-mkdir -p "$source_dir/.vercel" "$source_dir/app$probe"
-jq -n --arg org "$VERCEL_ORG_ID" --arg project "$VERCEL_PROJECT_ID" \
-  '{orgId: $org, projectId: $project}' >"$source_dir/.vercel/project.json"
+deployment_id=$(jq -er .id "$response_dir/create.json")
+[[ "$deployment_id" =~ ^dpl_[a-zA-Z0-9]+$ ]]
+printf 'Vercel accepted staged deployment %s.\n' "$deployment_id"
 
-cat >"$source_dir/app$probe/route.js" <<ROUTE
-export const dynamic = 'force-dynamic';
-export function GET() {
-  const mode = (process.env.CIMA_AUTO_MODE || 'off').trim().toLowerCase();
-  return Response.json({ sha: '$GITHUB_SHA', autoModeOff: mode === 'off' },
-    { headers: { 'Cache-Control': 'no-store' } });
-}
-ROUTE
+for attempt in {1..60}; do
+  deployment=$(vercel_api "v13/deployments/$deployment_id")
+  state=$(jq -er .readyState <<<"$deployment")
+  case "$state" in
+    READY) break ;;
+    ERROR|CANCELED)
+      printf 'Vercel deployment %s ended in %s.\n' "$deployment_id" "$state" >&2
+      exit 1
+      ;;
+  esac
+  sleep 10
+done
 
-deployment_url=$(
-  cd "$source_dir"
-  "$vercel" deploy --prod --skip-domain --yes --scope maxjomehs-projects --token "$VERCEL_TOKEN" --meta "cimaReleaseSha=$GITHUB_SHA"
-)
-[[ "$deployment_url" =~ ^https://[a-z0-9-]+\.vercel\.app$ ]]
-deployment=$(vercel_api "v13/deployments/${deployment_url#https://}")
-deployment_id=$(jq -er --arg sha "$GITHUB_SHA" --arg project "$VERCEL_PROJECT_ID" '
+deployment_host=$(jq -er --arg sha "$GITHUB_SHA" --arg project "$VERCEL_PROJECT_ID" '
   select(.projectId == $project and .name == "delsa" and .target == "production"
     and .readyState == "READY" and .meta.cimaReleaseSha == $sha and .aliasAssigned == false)
-  | .id' <<<"$deployment")
-[[ "$deployment_id" =~ ^dpl_[a-zA-Z0-9]+$ ]]
+  | .url' <<<"$deployment")
+[[ "$deployment_host" =~ ^[a-z0-9-]+\.vercel\.app$ ]]
+deployment_url="https://$deployment_host"
 printf 'Staged deployment %s (%s)\n\n' "$deployment_id" "$deployment_url" >> "$GITHUB_STEP_SUMMARY"
 
 smoke() {
@@ -90,26 +94,4 @@ fi
 smoke "$deployment_url" "${staged_headers[@]}"
 verify_head
 
-if [[ "${CIMA_PROMOTE_APPROVED_BUILD:-false}" != true ]]; then
-  printf 'Staging and smoke checks passed. No production alias was changed.\n' >> "$GITHUB_STEP_SUMMARY"
-  exit 0
-fi
-
-(
-  cd "$source_dir"
-  "$vercel" promote "$deployment_id" --yes --scope maxjomehs-projects --token "$VERCEL_TOKEN"
-)
-
-for attempt in {1..12}; do
-  if vercel_api "v13/deployments/${production_url#https://}" |
-      jq -e --arg id "$deployment_id" '.id == $id' >/dev/null &&
-      smoke "$production_url"; then
-    printf 'Verified production alias %s serves %s at %s.\n' \
-      "$production_url" "$deployment_id" "$GITHUB_SHA" >>"$GITHUB_STEP_SUMMARY"
-    exit 0
-  fi
-  sleep 10
-done
-
-printf 'Production verification failed for %s. Inspect the active deployment before recovery.\n' "$deployment_id" >&2
-exit 1
+printf 'Staged build passed smoke tests for %s. Production aliases were not changed.\n' "$GITHUB_SHA" >>"$GITHUB_STEP_SUMMARY"
