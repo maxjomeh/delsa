@@ -114,14 +114,14 @@ jobs:
             cat scripts/cima-production-catalog.sql
           } | psql -X -v ON_ERROR_STOP=1
           psql -X -v ON_ERROR_STOP=1 <<'SQL'
-          do $
+          do $privileges$
           begin
             if has_table_privilege('cima_release_catalog','public.crm_customers','SELECT')
                or has_table_privilege('cima_release_catalog','public.sima_autonomy_settings','SELECT')
                or has_table_privilege('cima_release_catalog','public.sima_autonomy_settings','UPDATE')
                or not has_function_privilege('cima_release_catalog','public.cima_release_auto_off()','EXECUTE')
             then raise exception 'CIMA catalog role has unsafe privileges'; end if;
-          end $;
+          end $privileges$;
           SQL
       - name: Run CIMA database tests
         run: |
