@@ -19,12 +19,12 @@ async function interactions(db,tenant,maxPages=10){
  const all=[];
  for(let i=0;i<maxPages;i++){
   const {data,error}=await db.from('crm_interactions').select('id,customer_id,direction,kind,channel,body,occurred_at,created_at')
-   .eq('tenant_id',tenant).order('occurred_at',{ascending:true}).range(i*500,i*500+499);
+   .eq('tenant_id',tenant).order('occurred_at',{ascending:false,nullsFirst:false}).order('id',{ascending:false}).range(i*500,i*500+499);
   if(error)throw error;
   all.push(...data);
   if(data.length<500)break;
  }
- return all;
+ return all.reverse();
 }
 function normalizePhone(value){
  return String(value||'').trim().replace(/^\+98|^0098|^98/,'0');
@@ -39,7 +39,7 @@ function phoneCandidates(rows){
    let phone=explicitPhone(row.body);
    if(!phone&&i>0){
     const prev=items[i-1];
-    if(prev.direction==='outbound'&&/(شماره.{0,18}(موبایل|تماس|تلفن|تون|شما)|شماره.{0,10}(بفرست|بدین|بده)|موبایل.{0,15}(چند|بفرست))/u.test(prev.body)){
+    if(prev.kind==='message'&&prev.direction==='outbound'&&prev.channel===row.channel&&Date.parse(row.occurred_at)-Date.parse(prev.occurred_at)>=0&&Date.parse(row.occurred_at)-Date.parse(prev.occurred_at)<=86400000&&/(شماره.{0,18}(موبایل|تماس|تلفن|تون|شما)|شماره.{0,10}(بفرست|بدین|بده)|موبایل.{0,15}(چند|بفرست))/u.test(prev.body)){
      const t=normalizePhone(row.body.replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))));
      if(/^09\d{9}$/.test(t))phone=t;
     }
