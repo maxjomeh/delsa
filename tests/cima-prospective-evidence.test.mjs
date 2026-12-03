@@ -23,6 +23,10 @@ test('only independent customers count; a rejection overrides repeated approval'
 test('stale revision, cross-tenant source, reversed chronology, opt-out and generated text do not qualify',()=>{
  for(const change of [
  f=>f.knowledge[0].revision++,
+ f=>f.topic.neverAuto=true,
+ f=>f.topic.status='retired',
+ f=>f.knowledge[0].expires_at='invalid',
+ f=>f.knowledge[0].expires_at=new Date(NOW-1).toISOString(),
  f=>f.messages[0].tenant_id='other',
  f=>f.feedback[0].created_at=f.candidates[0].created_at,
  f=>f.customers[0].do_not_contact=true,
