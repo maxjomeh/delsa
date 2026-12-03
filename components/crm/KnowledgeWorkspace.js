@@ -8,6 +8,7 @@ const categories={faq:'پرسش پرتکرار',policy:'قوانین کسب‌و
 const blank={title:'',question:'',answer:'',category:'faq'};
 export default function KnowledgeWorkspace({fixtureEntries=null,readOnly=false}={}){
  const [items,setItems]=useState([]),[selected,setSelected]=useState(''),[form,setForm]=useState(blank);
+ const [openedRevision,setOpenedRevision]=useState(null),[conflict,setConflict]=useState(false);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[filter,setFilter]=useState('all');
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const [learning,setLearning]=useState(null),[learningError,setLearningError]=useState(false);
@@ -21,7 +22,7 @@ export default function KnowledgeWorkspace({fixtureEntries=null,readOnly=false}=
  }
  async function load(){
   if(Array.isArray(fixtureEntries)){setItems(fixtureEntries);setLoading(false);setError('');return;}
-  try{const r=await fetch('/api/crm/knowledge',{cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error);setItems(j.entries||[]);setError('');}
+  try{const r=await fetch('/api/crm/knowledge',{cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error);setItems(j.entries||[]);setError('');return j.entries||[];}
   catch{setError('فهرست دانش در دسترس نیست.');}finally{setLoading(false);}
  }
  useEffect(()=>{load();loadLearning();},[]);
@@ -30,20 +31,30 @@ export default function KnowledgeWorkspace({fixtureEntries=null,readOnly=false}=
  const hasUnsavedChanges=selectedItem&&Object.keys(blank).some(key=>form[key]!==selectedItem[key]);
  const audit=useMemo(()=>auditKnowledge(items),[items]);
  function choose(item){
+  setOpenedRevision(item?.revision??null);setConflict(false);
   setSelected(item?.id||'');setForm(item?{title:item.title,question:item.question,answer:item.answer,category:item.category}:blank);
   setError('');setNotice('');
  }
  async function act(action){
-  if(readOnly||busy)return;
+  if(readOnly||busy||conflict)return;
   setBusy(true);setError('');setNotice('');
   try{
    const response=await fetch('/api/crm/knowledge',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({...form,action,id:selected||undefined})});
-   const j=await response.json();if(!response.ok)throw Error(j.error||'ثبت دانش ناموفق بود');
-   await Promise.all([load(),loadLearning()]);
-   if(j.entry?.id){const res=await fetch('/api/crm/knowledge',{cache:'no-store'});const next=await res.json();if(res.ok){setItems(next.entries||[]);const chosen=next.entries?.find(x=>x.id===j.entry.id);choose(chosen||null);}}
+    body:JSON.stringify({...form,action,id:selected||undefined,revision:openedRevision??undefined})});
+   const j=await response.json();
+   if(response.status===409){
+    setConflict(true);
+    throw Error('این منبع تغییر کرده است. متن خود را بردارید و نسخهٔ جدید را باز کنید.');
+   }
+   if(!response.ok)throw Error(j.error||'ثبت دانش ناموفق بود');
+   const [entries]=await Promise.all([load(),loadLearning()]);
+   if(entries&&j.entry?.id)choose(entries.find(x=>x.id===j.entry.id)||null);
    setNotice(action==='approve'?'منبع تأیید شد؛ در جست‌وجوی پاسخ‌های مستند قابل استفاده است.':action==='revoke'?'منبع لغو شد و برای پیشنهادهای جدید استفاده نمی‌شود.':'نسخهٔ جدید به‌صورت پیش‌نویس ذخیره شد. برای استفاده باید تأیید شود.');
   }catch(e){setError(e.message||'عملیات انجام نشد.');}finally{setBusy(false);}
+ }
+ async function reloadSelected(){
+  const entries=await load();
+  if(entries)choose(entries.find(entry=>entry.id===selected)||null);
  }
  return <section className={styles.root} aria-label="دانش کسب‌وکار سیما">
   <header className={styles.head}><div><span className={styles.eyebrow}><BookOpen size={16}/> CIMA KNOWLEDGE</span><h3>دانش کسب‌وکار</h3>
@@ -74,6 +85,7 @@ export default function KnowledgeWorkspace({fixtureEntries=null,readOnly=false}=
    setNotice('پیشنهاد را بررسی و در صورت نیاز ویرایش کنید. ابتدا پیش‌نویس را ذخیره کنید و سپس جداگانه تأیید کنید.');
   }}/>}
   {error&&<p role="alert" className={styles.error}>{error}</p>}
+  {conflict&&<button type="button" onClick={reloadSelected}>باز کردن نسخهٔ جدید</button>}
   {notice&&<p role="status" className={styles.success}>{notice}</p>}
   <div className={styles.layout}>
    <aside className={styles.sidebar}><div className={styles.filters}><select aria-label="فیلتر وضعیت دانش" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">همه</option><option value="draft">پیش‌نویس</option><option value="approved">تأییدشده</option><option value="revoked">لغوشده</option></select><span>{items.length.toLocaleString('fa-IR')} منبع</span></div>
@@ -92,9 +104,9 @@ export default function KnowledgeWorkspace({fixtureEntries=null,readOnly=false}=
     <label>پاسخ دقیق و تأییدشدهٔ کسب‌وکار<textarea readOnly={readOnly} required rows={7} maxLength={6000} value={form.answer} onChange={e=>setForm(v=>({...v,answer:e.target.value}))} placeholder="تنها اطلاعاتی را وارد کن که برای مشتری قابل استناد است."/></label>
     <label>دسته‌بندی<select disabled={readOnly} value={form.category} onChange={e=>setForm(v=>({...v,category:e.target.value}))}>{Object.entries(categories).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
     <p className={styles.hint}>قیمت روز، موجودی لحظه‌ای، تطابق فنی قطعات یا وعدهٔ مالی هنوز به تأیید انسانی نیاز دارند؛ صرفاً ثبت آن‌ها در این قسمت اجازهٔ پاسخ قطعی نمی‌دهد.</p>
-    {!readOnly&&<div className={styles.actions}><button disabled={busy||!form.title.trim()||!form.question.trim()||!form.answer.trim()} onClick={()=>act(selected?'update':'create')}><Save size={16}/>{busy?'در حال ثبت…':'ذخیره پیش‌نویس'}</button>
-     {selectedItem&&<><button disabled={busy||hasUnsavedChanges||selectedItem.status!=='draft'} onClick={()=>act('approve')}><CheckCircle2 size={16}/> تأیید این نسخه</button>
-     <button disabled={busy||selectedItem.status==='revoked'} onClick={()=>act('revoke')}><RotateCcw size={16}/> لغو اعتبار</button></>}
+    {!readOnly&&<div className={styles.actions}><button disabled={busy||conflict||!form.title.trim()||!form.question.trim()||!form.answer.trim()} onClick={()=>act(selected?'update':'create')}><Save size={16}/>{busy?'در حال ثبت…':'ذخیره پیش‌نویس'}</button>
+     {selectedItem&&<><button disabled={busy||conflict||hasUnsavedChanges||selectedItem.status!=='draft'} onClick={()=>act('approve')}><CheckCircle2 size={16}/> تأیید این نسخه</button>
+     <button disabled={busy||conflict||selectedItem.status==='revoked'} onClick={()=>act('revoke')}><RotateCcw size={16}/> لغو اعتبار</button></>}
     </div>}
    </div>
   </div>

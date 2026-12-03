@@ -51,10 +51,13 @@ export async function POST(request){
   return error?json({error:'create_failed'},503):json({entry:data});
  }
  if(!uuid(body?.id))return json({error:'invalid_id'},400);
+ if(!Number.isSafeInteger(body.revision)||body.revision<1)return json({error:'knowledge_revision_required'},400);
  const {data:current,error:findError}=await db.from('sima_knowledge_entries')
   .select('id,revision,status').eq('tenant_id',ctx.id).eq('id',body.id).maybeSingle();
  if(findError)return json({error:'knowledge_unavailable'},503);
  if(!current)return json({error:'knowledge_not_found'},404);
+ if(current.revision!==body.revision)return json({error:'knowledge_modified_refresh'},409);
+ if(action==='approve'&&current.status!=='draft')return json({error:'knowledge_not_draft'},409);
  const next=action==='update'
   ?{title:body.title.trim(),question:body.question.trim(),answer:body.answer.trim(),category:body.category,status:'draft',approved_at:null}
   :action==='approve'?{status:'approved',approved_at:new Date().toISOString()}
