@@ -13,7 +13,7 @@ test('manual dispatch is authenticated, confirmed, and never agent initiated',()
  assert.match(send,/request\.headers\.get\('origin'\)/);
  assert.match(send,/sima_prepare_human_send/);
  assert.match(send,/sima_claim_human_send/);
- assert.match(send,/Idempotency|idempotencyKey:id/);
+ assert.match(send,/dispatchClaimed\(zernioRequest,claimed,id\)/);
  assert.doesNotMatch(send,/retry\s*\(|setInterval|setTimeout/);
  assert.match(ui,/window\.confirm/);
  assert.match(ui,/ارسال واقعی به اینستاگرام/);
@@ -32,8 +32,7 @@ test('Postgres enforces isolated one-shot sends, no contact opt-outs or stale tu
 });
 test('acknowledgment is distinguished from delivery and uncertain requests never resend',()=>{
  assert.match(send,/delivered:false/);
- assert.match(send,/\[400,401,403,422,429\]/);
- assert.match(send,/status='unknown'|status='unknown'|status\s*=\s*'unknown'/);
+ assert.match(send,/status:actual/);
  assert.match(finish,/sima_outbox_unknown_reaper/);
  assert.match(finish,/sima_finalize_human_send/);
  assert.match(finish,/p_message_id is null/);

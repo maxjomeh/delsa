@@ -2,6 +2,7 @@ import {NextResponse} from 'next/server';
 import {createClient} from '../../../../../lib/supabase/server';
 import {serverDatabase} from '../../../../../lib/crm/instagram';
 import {publicAccount,profileIdValid,zernioRequest} from '../../../../../lib/crm/zernio.mjs';
+import {dispatchClaimed} from '../../../../../lib/crm/outbox-dispatch.mjs';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export const maxDuration=25;
@@ -95,26 +96,7 @@ export async function POST(request){
  // Service-only atomic claim: concurrent buttons can never contact Zernio twice.
  const {data:claimed,error:claimError}=await db.rpc('sima_claim_human_send',{p_outbox_id:id});
  if(claimError||!claimed)return json({error:'send_blocked',outboxId:id},409);
- let status='unknown',providerMessageId=null,errorCode=null;
- try{
-  // One and only one dispatch attempt. Unknown network/5xx responses are never
-  // retried. Zernio's successful idempotency cache has a 24h retention limit.
-  const result=await zernioRequest('POST',
-   '/v1/inbox/conversations/'+encodeURIComponent(claimed.conversation_id)+'/messages',
-   {body:{accountId:claimed.account_id,message:claimed.body},idempotencyKey:id});
-  const receipt=result?.data?.messageId||(
-   Array.isArray(result?.data?.messageIds)&&result.data.messageIds.length===1
-    ?result.data.messageIds[0]:null);
-  if(result?.success===true&&typeof receipt==='string'&&receipt.length>0&&receipt.length<=255&&!result?.data?.partialFailure){
-   status='accepted';providerMessageId=receipt;
-  }else errorCode='unverified_provider_acknowledgment';
- }catch(e){
-  const code=Number(e?.status||0);
-  errorCode=(typeof e?.code==='string'&&e.code.length<90?e.code:'provider_request_error');
-  // A definite validation / permission / rate refusal is not accepted. Other
-  // failures, particularly timeouts, in-flight 409 and 5xx, are ambiguous.
-  status=[400,401,403,422,429].includes(code)?'rejected':'unknown';
- }
+ const {status,providerMessageId,errorCode}=await dispatchClaimed(zernioRequest,claimed,id);
  const {data:finished,error:finishError}=await db.rpc('sima_finalize_human_send',{
   p_outbox_id:id,p_status:status,p_message_id:providerMessageId,p_error_code:errorCode
  });
