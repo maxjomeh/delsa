@@ -1,4 +1,6 @@
 'use client';
+import {CustomerLifecycle} from './ProactiveWorkspace';
+import {lifecycleLabels,lifecycleStates} from '../../lib/crm/proactive-workspace.mjs';
 
 import {useEffect,useMemo,useState} from 'react';
 import {
@@ -28,11 +30,12 @@ function CustomerAvatar({customer,large=false}){
   {valid&&!failed?<img src={url} alt={`تصویر پروفایل ${customer.name}`} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:initials(customer.name)}
  </span>;
 }
-export default function CustomerIntelligence({db,userId,customers,interactions,orders,leads,tasks,informationQueue,informationStates=[],fields,onAdd,onEdit,onRefresh,readOnly=false}){
+export default function CustomerIntelligence({db,userId,customers,interactions,orders,leads,tasks,informationQueue,informationStates=[],fields,onAdd,onEdit,onRefresh,readOnly=false,initialCustomer='',initialLifecycle=''}){
  const [query,setQuery]=useState('');
  const [filter,setFilter]=useState('all');
- const [selectedId,setSelectedId]=useState('');
- const [mobileDetail,setMobileDetail]=useState(false);
+ const [selectedId,setSelectedId]=useState(initialCustomer);
+ const [lifecycle,setLifecycle]=useState(initialLifecycle);
+ const [mobileDetail,setMobileDetail]=useState(Boolean(initialCustomer));
  const [tab,setTab]=useState('summary');
  const [activityFilter,setActivityFilter]=useState('all');
  const [note,setNote]=useState('');
@@ -42,12 +45,12 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
  const [busyTask,setBusyTask]=useState('');
  const [busyLead,setBusyLead]=useState('');
  const profiles=useMemo(()=>customerIntelligence(customers,interactions,orders,leads,tasks,informationQueue),[customers,interactions,orders,leads,tasks,informationQueue]);
- const visible=useMemo(()=>rankCustomers(profiles,filter,query),[profiles,filter,query]);
+ const visible=useMemo(()=>rankCustomers(profiles.filter(p=>!lifecycle||p.customer.status===lifecycle),filter,query),[profiles,filter,query,lifecycle]);
  const selected=visible.find(p=>p.customer.id===selectedId)||visible[0]||null;
 
  useEffect(()=>{
   const id=new URLSearchParams(window.location.search).get('sima_customer');
-  if(id)setSelectedId(id);
+  if(id&&!initialCustomer&&!initialLifecycle){setSelectedId(id);setMobileDetail(true);}
  },[]);
  function choose(id){
   setSelectedId(id);setMobileDetail(true);setTab('summary');setActivityFilter('all');setNote('');setError('');setSuccess('');
@@ -108,6 +111,7 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
     <div className={styles.sideHeader}><div><span className={styles.eyebrow}>MY CUSTOMERS</span><h4>مشتریان <span className={styles.count}>{readable(customers.length)}</span></h4></div><UserRound size={19}/></div>
     <label className={styles.search}><Search size={16}/><input aria-label="جست‌وجوی مشتری" value={query} onChange={e=>{setQuery(e.target.value);setMobileDetail(false);}} placeholder="نام، شماره، اینستاگرام، برچسب…"/></label>
     <div className={styles.filters} role="group" aria-label="فیلتر مشتریان">{filters.map(([k,v])=><button key={k} type="button" aria-pressed={filter===k} className={filter===k?styles.chosen:''} onClick={()=>{setFilter(k);setMobileDetail(false);}}>{v}{counts[k]>0&&<small>{readable(counts[k])}</small>}</button>)}</div>
+    <select aria-label="مرحله چرخه عمر" value={lifecycle} onChange={e=>setLifecycle(e.target.value)}><option value="">همهٔ وضعیت‌های مشتری</option>{lifecycleStates.map(state=><option key={state} value={state}>{lifecycleLabels[state]}</option>)}</select>
     <div className={styles.queueItems}>{visible.map((p,i)=><button key={p.customer.id} type="button" aria-current={selected?.customer.id===p.customer.id?'true':undefined} className={styles.queueItem+(selected?.customer.id===p.customer.id?' '+styles.queueActive:'')} style={{'--i':Math.min(i,10)}} onClick={()=>choose(p.customer.id)}>
      <CustomerAvatar customer={p.customer}/>
      <span className={styles.queueName}><strong>{p.customer.name}</strong><small>{p.needsReply?'پیام منتظر پاسخ':p.overdue?'پیگیری سررسید شده':(p.customer.instagram||p.customer.custom_fields?.social_username)?'@'+(p.customer.instagram||p.customer.custom_fields?.social_username):(statusNames[p.customer.status]||'پرونده مشتری')}</small></span>
@@ -120,6 +124,7 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
     {!selected?<div className={styles.blank}><UserRound size={36}/><h4>مشتری انتخاب نشده است</h4><p>برای دیدن پرونده یک مشتری از فهرست انتخاب کنید.</p></div>:<>
      <button type="button" className={styles.back} onClick={()=>setMobileDetail(false)}><ArrowRight size={16}/> بازگشت به فهرست</button>
      <header className={styles.profileHead}><CustomerAvatar customer={customer} large/><div className={styles.profileTitle}><div className={styles.eyebrow}>CUSTOMER 360° PROFILE</div><h3>{customer.name}</h3><div className={styles.profileBadges}><span>{statusNames[customer.status]||'مشتری'}</span>{(customer.instagram||customer.custom_fields?.social_username)&&<span dir="ltr">@{customer.instagram||customer.custom_fields?.social_username}</span>}{customer.do_not_contact&&<span className={styles.warn}>عدم تماس</span>}</div></div>{!readOnly&&<button type="button" className={styles.edit} onClick={()=>onEdit(customer)}><Pencil size={15}/> ویرایش پرونده</button>}</header>
+     <CustomerLifecycle status={customer.status}/>
      <div className={styles.miniStats}><div><span><MessageSquare size={14}/> تعاملات ثبت‌شده</span><strong>{readable(selected.interactionCount)}</strong></div><div><span><ShoppingBag size={14}/> خریدهای ثبت‌شده</span><strong>{readable(selected.orderCount)}</strong></div><div><span><TrendingUp size={14}/> مجموع خرید ثبت‌شده</span><strong>{money(selected.spend)}</strong></div></div>
      <div className={styles.tabs} role="tablist" aria-label="بخش پرونده">{tabs.map(([k,v])=><button role="tab" aria-selected={tab===k} type="button" className={tab===k?styles.tabActive:''} key={k} onClick={()=>setTab(k)}>{v}</button>)}</div>
      {tab==='summary'?<div className={styles.content}>

@@ -16,7 +16,7 @@ function Avatar({customer}){
  useEffect(()=>setFailed(false),[url]);
  return <span className={styles.avatar}>{url&&!failed?<img loading="lazy" src={url} alt="" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:customer?.name?.slice(0,1)||'م'}</span>;
 }
-export default function HumanReviewWorkspace(){
+export default function HumanReviewWorkspace({forCustomer,onClearCustomer}={}){
  const [cases,setCases]=useState([]),[state,setState]=useState('all'),[query,setQuery]=useState(''),[offset,setOffset]=useState(0);
  const [hasMore,setHasMore]=useState(false),[selectedId,setSelectedId]=useState('');
  const [messages,setMessages]=useState([]),[selectedVersion,setSelectedVersion]=useState(null);
@@ -32,6 +32,7 @@ export default function HumanReviewWorkspace(){
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const load=useCallback(async()=>{
   const params=new URLSearchParams({state,offset:String(offset)});
+  if(forCustomer)params.set('forCustomer',forCustomer);
   try{
    const response=await fetch('/api/crm/reviews?'+params,{cache:'no-store'});
    const body=await response.json();
@@ -39,7 +40,7 @@ export default function HumanReviewWorkspace(){
    setCases(body.cases||[]);setHasMore(!!body.hasMore);
   }catch(e){setError('دریافت صف بررسی انجام نشد. '+e.message);}
   finally{setLoading(false);}
- },[state,offset]);
+ },[state,offset,forCustomer]);
  useEffect(()=>{setLoading(true);load();const timer=setInterval(load,20000);return()=>clearInterval(timer);},[load]);
  const visible=useMemo(()=>cases.filter(x=>[x.customer?.name,x.customer?.instagram,x.customer?.phone,x.lastMessage?.body].join(' ').toLocaleLowerCase('fa-IR').includes(query.toLocaleLowerCase('fa-IR'))),[cases,query]);
  const selected=visible.find(x=>x.id===selectedId)||visible[0]||null;
@@ -129,6 +130,7 @@ export default function HumanReviewWorkspace(){
   </header>
   <div className={styles.noticeBar}><AlertCircle size={17}/><span>این بخش در حالت نظارت انسانی است. <strong>ارسال واقعی اینستاگرام</strong> صرفاً پس از تأیید شما، از حساب معتبر و در بازهٔ ۲۳ساعتهٔ پاسخ فعال است. هیچ پاسخ خودکار AI ارسال نمی‌شود.</span></div>
   <div className={styles.toolbar}>
+    {forCustomer&&<button type="button" onClick={onClearCustomer}>نمایش همهٔ مکالمات</button>}
     <div className={styles.metric}><strong>{pretty(cases.length)}</strong><small>پرونده در صفحهٔ فعلی</small></div>
     <label>جست‌وجو در صفحه<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="نام، شماره، پیام…"/></label>
     <label>وضعیت<select value={state} onChange={e=>{setState(e.target.value);setOffset(0);setSelectedId('');}}>

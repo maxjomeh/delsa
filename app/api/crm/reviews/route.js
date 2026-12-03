@@ -35,6 +35,8 @@ export async function GET(request){
   if(error)return json({error:'history_unavailable'},503);
   return json({review,messages:uniqueDisplayMessages((messages||[]).reverse()).map(({external_event_id,...m})=>m)});
  }
+ const forCustomer=url.searchParams.get('forCustomer');
+ if(forCustomer!==null&&!uuid(forCustomer))return json({error:'invalid_ids'},400);
  const state=url.searchParams.get('state')||'all';
  if(!['all','awaiting_human','drafting','resolved'].includes(state))return json({error:'invalid_state'},400);
  const offset=Number(url.searchParams.get('offset')||0);
@@ -43,6 +45,7 @@ export async function GET(request){
   .select('id,customer_id,account_id,channel,last_message_id,last_occurred_at,state,reason_code,conversation_version,draft_text,draft_version,updated_at')
   .eq('tenant_id',owner.id).order('last_occurred_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+39);
  if(state!=='all')q=q.eq('state',state);
+ if(forCustomer)q=q.eq('customer_id',forCustomer);
  const {data:cases,error}=await q;
  if(error)return json({error:'review_unavailable'},503);
  const list=cases||[];
