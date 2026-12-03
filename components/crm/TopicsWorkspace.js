@@ -130,6 +130,18 @@ export default function TopicsWorkspace(){
       await load();return true;
     }catch(e){setError(e.message);return false;}finally{setBusy(false);}
   }
+  async function simulate(){
+    if(busy)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const response=await fetch('/api/crm/auto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'simulate'})});
+      const result=await response.json();
+      if(!response.ok||!result.ok)throw new Error('اجرای آزمایشی انجام نشد.');
+      const s=result.summary;
+      setNotice(`اجرای بدون ارسال: ${num(s.dryRun)} پاسخ آزمایشی، ${num(s.blocked)} مورد مسدود؛ هیچ پیامی ارسال نشد.`);
+      await load();
+    }catch(e){setError(e.message);}finally{setBusy(false);}
+  }
   async function saveFields(id,fields){
     if(busy)return;
     setBusy(true);setError('');setNotice('');
@@ -152,6 +164,7 @@ export default function TopicsWorkspace(){
     <header className={styles.head}><div><h3>موضوع‌ها و پاسخ خودکار</h3><p>سیما از سؤال‌های واقعی مشتریان موضوع پیدا می‌کند و برای هر موضوع می‌سنجد چقدر مطمئن است.</p></div>
       <div className={styles.actions}>
         <button type="button" disabled={busy} onClick={()=>act('discover')}><Search size={17} aria-hidden="true"/>کشف موضوع‌ها</button>
+        <button type="button" disabled={busy} onClick={simulate}>اجرای آزمایشی بدون ارسال</button>
         <button type="button" disabled={busy} onClick={()=>act('replay')}><RefreshCw size={17} aria-hidden="true"/>اجرای بازپخش</button>
       </div></header>
     <AutoRepliesPanel onChange={load}/>
