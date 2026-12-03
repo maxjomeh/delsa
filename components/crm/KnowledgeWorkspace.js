@@ -2,6 +2,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {BookOpen,Plus,CheckCircle2,RotateCcw,Save,ShieldCheck} from 'lucide-react';
 import styles from './KnowledgeWorkspace.module.css';
+import {auditKnowledge} from '../../lib/crm/knowledge-audit.mjs';
 const categories={faq:'پرسش پرتکرار',policy:'قوانین کسب‌وکار',product:'اطلاعات محصول',procedure:'روش انجام کار'};
 const blank={title:'',question:'',answer:'',category:'faq'};
 export default function KnowledgeWorkspace(){
@@ -15,6 +16,7 @@ export default function KnowledgeWorkspace(){
  useEffect(()=>{load();},[]);
  const selectedItem=useMemo(()=>items.find(x=>x.id===selected)||null,[selected,items]);
  const visible=useMemo(()=>items.filter(x=>filter==='all'||x.status===filter),[items,filter]);
+ const audit=useMemo(()=>auditKnowledge(items),[items]);
  function choose(item){
   setSelected(item?.id||'');setForm(item?{title:item.title,question:item.question,answer:item.answer,category:item.category}:blank);
   setError('');setNotice('');
@@ -37,6 +39,23 @@ export default function KnowledgeWorkspace(){
    <button onClick={()=>choose(null)} type="button"><Plus size={16}/> دانش جدید</button>
   </header>
   <div className={styles.notice}><ShieldCheck size={17}/> ذخیره‌کردن، تأییدکردن و ارسال‌کردن سه عمل مستقل‌اند. این صفحه هیچ پیامی برای مشتری ارسال نمی‌کند.</div>
+  <section className={styles.auditPanel} aria-label="بررسی کیفیت دانش">
+   <strong>بررسی کیفیت منابع تأییدشده</strong>
+   <p>این هشدارها فقط برای بررسی مدیر هستند؛ هیچ منبعی خودکار تغییر نمی‌کند و هیچ پیامی ارسال نمی‌شود.</p>
+   <div className={styles.auditCounts}>
+    <span>پاسخ‌های متناقض: {audit.counts.conflict.toLocaleString('fa-IR')}</span>
+    <span>منقضی‌شده: {audit.counts.expired.toLocaleString('fa-IR')}</span>
+    <span>نزدیک انقضا: {audit.counts.expiring.toLocaleString('fa-IR')}</span>
+    <span>قدیمی و نیازمند بازبینی: {audit.counts.review_age.toLocaleString('fa-IR')}</span>
+   </div>
+   {audit.issues.length>0&&<div className={styles.auditIssues}>{audit.issues.slice(0,20).map((issue,i)=><button type="button" key={issue.kind+':'+issue.id+':'+i} onClick={()=>choose(items.find(x=>x.id===issue.id))}>
+    <strong>{issue.kind==='conflict'?'پاسخ متفاوت به یک سؤال':issue.kind==='expired'?'تاریخ اعتبار گذشته':issue.kind==='expiring'?'اعتبار در حال پایان': 'بیش از ۱۸۰ روز از تأیید گذشته'}</strong>
+    <span>{issue.title}</span>
+   </button>)}</div>}
+   {audit.issues.length>20&&<small>فقط ۲۰ مورد نخست نمایش داده شده؛ منابع بیشتری نیازمند بررسی‌اند.</small>}
+   {!loading&&!audit.issues.length&&<small>در میان منابع بارگذاری‌شده موردی برای بازبینی فوری پیدا نشد.</small>}
+   <small>بررسی بر اساس حداکثر ۲۵۰ منبع بارگذاری‌شده است؛ «قدیمی» به معنی نادرست بودن نیست.</small>
+  </section>
   {error&&<p role="alert" className={styles.error}>{error}</p>}
   {notice&&<p role="status" className={styles.success}>{notice}</p>}
   <div className={styles.layout}>
