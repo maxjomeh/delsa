@@ -108,23 +108,6 @@ jobs:
             -f supabase/migrations/20261122_cima_topic_autonomy.sql \
             -f supabase/migrations/20261123_cima_topic_runtime.sql \
             -f supabase/migrations/20261124_cima_auto_send.sql
-      - name: Verify the production catalog gate using only restricted role permissions
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -f supabase/recovery/cima_release_catalog_gate.sql
-          {
-            echo 'set role cima_release_catalog;'
-            cat scripts/cima-production-catalog.sql
-          } | psql -X -v ON_ERROR_STOP=1
-          psql -X -v ON_ERROR_STOP=1 <<'SQL'
-          do $privileges$
-          begin
-            if has_table_privilege('cima_release_catalog','public.crm_customers','SELECT')
-               or has_table_privilege('cima_release_catalog','public.sima_autonomy_settings','SELECT')
-               or has_table_privilege('cima_release_catalog','public.sima_autonomy_settings','UPDATE')
-               or not has_function_privilege('cima_release_catalog','public.cima_release_auto_off()','EXECUTE')
-            then raise exception 'CIMA catalog role has unsafe privileges'; end if;
-          end $privileges$;
-          SQL
       - name: Run CIMA database tests
         run: |
           for suite in cima-topic-autonomy cima-topic-runtime cima-auto-send cima-copilot-learning; do
@@ -197,3 +180,21 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261204_cima_prospective_send_hold.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/cima-prospective-send-hold.sql
           psql -X -v ON_ERROR_STOP=1 -c "select 1 from pg_trigger where tgname='sima_prospective_send_hold_trg' and tgrelid='public.sima_message_outbox'::regclass and tgenabled='O'" | grep -q '1 row'
+
+      - name: Verify the production catalog gate using only restricted role permissions
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovery/cima_release_catalog_gate.sql
+          {
+            echo 'set role cima_release_catalog;'
+            cat scripts/cima-production-catalog.sql
+          } | psql -X -v ON_ERROR_STOP=1
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $privileges$
+          begin
+            if has_table_privilege('cima_release_catalog','public.crm_customers','SELECT')
+               or has_table_privilege('cima_release_catalog','public.sima_autonomy_settings','SELECT')
+               or has_table_privilege('cima_release_catalog','public.sima_autonomy_settings','UPDATE')
+               or not has_function_privilege('cima_release_catalog','public.cima_release_auto_off()','EXECUTE')
+            then raise exception 'CIMA catalog role has unsafe privileges'; end if;
+          end $privileges$;
+          SQL

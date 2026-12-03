@@ -225,3 +225,15 @@ test('incomplete turns and missing customer records cannot dispatch',async()=>{
  assert.equal(r.sent,0);assert.equal(z.calls.length,0);assert.deepEqual(rpcNames(db),[]);
  }
 });
+
+test('a tenant without autonomy settings can simulate without creating settings or sending',async()=>{
+ const db=build(),z=zernio();
+ db.tables.set('sima_autonomy_settings',[]);
+ db.rows('sima_topics')[0].stage='suggest';
+ const result=await runAutoAnswers({...fixtureRun(db,{mode:'dry_run'}),request:z.request});
+ assert.equal(result.dryRun,1);
+ assert.equal(result.sent,0);
+ assert.equal(z.calls.length,0);
+ assert.deepEqual(rpcNames(db),[]);
+ assert.deepEqual(db.rows('sima_autonomy_settings'),[]);
+});

@@ -36,6 +36,7 @@ export async function POST(request){
  let result;
  if(action==='simulate'){
   const summary=await runAutoAnswers({db,tenantId:ctx.id,mode:'dry_run',limit:5,verifySender:async()=>false,request:async()=>{throw Error('simulation_cannot_send');}});
+  if(summary.failed||summary.skipped?.endsWith('_unavailable'))return reply({error:'simulation_unavailable',summary},503);
   return reply({ok:true,summary});
  }
  if(action==='enable')result=await enableAuto(db,ctx.id,{acknowledged:body.acknowledged});

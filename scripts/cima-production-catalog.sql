@@ -54,6 +54,13 @@ begin
     or has_table_privilege('authenticated','public.sima_copilot_feedback','SELECT,INSERT,UPDATE,DELETE') then
     raise exception 'Phase 4 feedback schema or permissions are invalid';
   end if;
+  if not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgrelid = 'public.sima_message_outbox'::regclass
+      and tgname = 'sima_prospective_send_hold_trg'
+      and tgfoid = to_regprocedure('public.sima_prospective_send_hold()')
+      and tgtype = 7 and tgenabled in ('O', 'A')
+  ) then raise exception 'Phase 5 automatic delivery hold is missing or disabled'; end if;
   if not public.cima_release_auto_off() then
     raise exception 'Tenant automatic replies must be off';
   end if;

@@ -109,16 +109,17 @@ function TopicCard({topic,fields,busy,onAct,onFields}){
   </article>;
 }
 
-export default function TopicsWorkspace(){
-  const [data,setData]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[suggestions,setSuggestions]=useState([]);
+export default function TopicsWorkspace({fixture=null}={}){
+  const [data,setData]=useState(fixture?.data??null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[suggestions,setSuggestions]=useState([]);
   const load=useCallback(async()=>{
+    if(fixture)return;
     try{const r=await fetch('/api/crm/topics',{cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error('x');setData(j);setError('');}
     catch{setError('فهرست موضوع‌ها در دسترس نیست.');}
-  },[]);
+  },[fixture]);
   useEffect(()=>{load();},[load]);
 
   async function act(action,payload){
-    if(busy)return false;
+    if(busy||fixture)return false;
     setBusy(true);setError('');setNotice('');
     try{
       const result=await call(action,payload);
@@ -134,16 +135,27 @@ export default function TopicsWorkspace(){
     if(busy)return;
     setBusy(true);setError('');setNotice('');
     try{
-      const response=await fetch('/api/crm/auto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'simulate'})});
-      const result=await response.json();
-      if(!response.ok||!result.ok)throw new Error('اجرای آزمایشی انجام نشد.');
-      const s=result.summary;
+      let s=fixture?.summary;
+      if(!fixture){
+        const response=await fetch('/api/crm/auto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'simulate'})});
+        const result=await response.json();
+        if(!response.ok||!result.ok)throw new Error('اجرای آزمایشی انجام نشد.');
+        s=result.summary;
+      }
+      if(s.skipped==='tenant_off'){
+        setNotice('اجرای آزمایشی به دلیل توقف اضطراری متوقف است. هیچ پیامی ارسال نشد.');
+        return;
+      }
+      if(s.skipped==='no_automatic_topics'){
+        setNotice('موضوع فعالی برای اجرای آزمایشی پیدا نشد. هیچ پیامی ارسال نشد.');
+        return;
+      }
       setNotice(`اجرای بدون ارسال: ${num(s.dryRun)} پاسخ آزمایشی، ${num(s.blocked)} مورد مسدود؛ هیچ پیامی ارسال نشد.`);
       await load();
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   async function saveFields(id,fields){
-    if(busy)return;
+    if(busy||fixture)return;
     setBusy(true);setError('');setNotice('');
     try{await call('set_fields',{id,fields});setNotice('اطلاعات لازم ذخیره شد.');await load();}
     catch(e){setError(e.message);}finally{setBusy(false);}
@@ -160,14 +172,14 @@ export default function TopicsWorkspace(){
   const topics=useMemo(()=>data?.topics||[],[data]);
   const groups=useMemo(()=>[['فعال',topics.filter(t=>t.status==='active')],['پیشنهادی',topics.filter(t=>t.status==='proposed')],['بازنشسته',topics.filter(t=>t.status==='retired')]].filter(([,list])=>list.length),[topics]);
 
-  return <section className={styles.wrap} aria-busy={busy}>
+  return <section className={styles.wrap} dir="rtl" aria-busy={busy}>
     <header className={styles.head}><div><h3>موضوع‌ها و پاسخ خودکار</h3><p>سیما از سؤال‌های واقعی مشتریان موضوع پیدا می‌کند و برای هر موضوع می‌سنجد چقدر مطمئن است.</p></div>
       <div className={styles.actions}>
-        <button type="button" disabled={busy} onClick={()=>act('discover')}><Search size={17} aria-hidden="true"/>کشف موضوع‌ها</button>
+        <button type="button" disabled={busy||!!fixture} onClick={()=>act('discover')}><Search size={17} aria-hidden="true"/>کشف موضوع‌ها</button>
         <button type="button" disabled={busy} onClick={simulate}>اجرای آزمایشی بدون ارسال</button>
-        <button type="button" disabled={busy} onClick={()=>act('replay')}><RefreshCw size={17} aria-hidden="true"/>اجرای بازپخش</button>
+        <button type="button" disabled={busy||!!fixture} onClick={()=>act('replay')}><RefreshCw size={17} aria-hidden="true"/>اجرای بازپخش</button>
       </div></header>
-    <AutoRepliesPanel onChange={load}/>
+    {fixture?<p>داده‌های ساختگی · ارسال خودکار خاموش است.</p>:<AutoRepliesPanel onChange={load}/>}
     {error&&<p role="alert" className={styles.error}>{error}</p>}
     {notice&&<p role="status" className={styles.notice}>{notice}</p>}
 
@@ -181,6 +193,6 @@ export default function TopicsWorkspace(){
     {!data&&!error&&<p role="status" className={styles.hint}>در حال بارگذاری…</p>}
     {data&&topics.length===0&&<div className={styles.empty}><p>هنوز موضوعی ثبت نشده است.</p><p className={styles.hint}>«کشف موضوع‌ها» را بزنید تا سیما از گفت‌وگوهای قبلی‌تان پیشنهاد بدهد. موضوع‌ها تا فعال‌سازی شما فقط پیشنهادی‌اند.</p></div>}
     {groups.map(([title,list])=><div key={title} className={styles.group}><h4>{title}<span className={styles.count}>{num(list.length)}</span></h4>
-      <div className={styles.grid}>{list.map(t=><TopicCard key={t.id} topic={t} fields={data.fields||[]} busy={busy} onAct={act} onFields={saveFields}/>)}</div></div>)}
+      <div className={styles.grid}>{list.map(t=><TopicCard key={t.id} topic={t} fields={data.fields||[]} busy={busy||!!fixture} onAct={act} onFields={saveFields}/>)}</div></div>)}
   </section>;
 }
