@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {autoOverview,enableAuto,disableAuto,pauseAuto,resumeAuto,setCaps,markWrong} from '../lib/crm/auto-store.mjs';
-import {evaluateTopic,listTopics,loadRecentAuto} from '../lib/crm/topic-store.mjs';
+import {evaluateTopic,listTopics,loadRecentAuto,loadKnowledge} from '../lib/crm/topic-store.mjs';
 import {NOW,HOURS_REPLY} from './helpers/conversations.mjs';
 import {T1,world,build} from './helpers/auto-fixture.mjs';
 import {fakeDb} from './helpers/fake-db.mjs';
@@ -99,4 +99,14 @@ test('every query of the owner controls is tenant-scoped',async()=>{
   if(['select','update','delete'].includes(c.op))assert.ok(c.filters.some(f=>f.startsWith('eq:tenant_id=')&&f.includes(T1)),`${c.table} ${c.op} ${c.filters}`);
   else for(const row of [].concat(c.payload))assert.equal(row.tenant_id,T1,`${c.table} ${c.op}`);
  }
+});
+
+test('knowledge catalogue retrieves all pages and fails closed on errors',async()=>{
+ const db=build();const rows=db.rows('sima_knowledge_entries');const original={...rows[0]};
+ for(let i=1;i<751;i++)rows.push({...original,id:'k-extra-'+i});
+ const result=await loadKnowledge(db,T1);
+ assert.equal(result.ok,true);assert.equal(result.rows.length,751);
+ assert.equal(new Set(result.rows.map(r=>r.id)).size,751);
+ const broken=build({}, {refuse:{'sima_knowledge_entries.select':'unavailable'}});
+ assert.equal((await loadKnowledge(broken,T1)).ok,false);
 });
