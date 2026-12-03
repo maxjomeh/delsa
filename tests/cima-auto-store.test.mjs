@@ -67,9 +67,9 @@ test('with strong evidence, three wrong automatic answers still send the topic b
  const db=withSent(3,{evidence:600});
  const stages=[];
  for(const id of ['s1','s2','s3'])stages.push((await markWrong(db,T1,id,{now:NOW})).stage);
- assert.deepEqual(stages,['auto','auto','shadow'],'two wrong answers do not move a topic with this much evidence; the third does');
- assert.deepEqual(db.rows('sima_topic_transitions').map(t=>[t.from_stage,t.to_stage,t.reason]),[['auto','shadow','REPEATED_WRONG_AUTOMATIC_ANSWERS']],'one demotion, not undone by the same evaluation');
- assert.equal(db.rows('sima_topics')[0].stage,'shadow');
+ assert.deepEqual(stages,['suggest','suggest','suggest'],'legacy evidence cannot retain auto');
+ assert.deepEqual(db.rows('sima_topic_transitions').map(t=>[t.from_stage,t.to_stage,t.reason]),[['auto','suggest','PROSPECTIVE_EVIDENCE_REQUIRED']],'one demotion, not undone by the same evaluation');
+ assert.equal(db.rows('sima_topics')[0].stage,'suggest');
  assert.equal(Number(db.rows('sima_topics')[0].confidence_threshold),0.96,'0.90 + 0.02 per wrong mark, exactly three marks');
  const heavy=withSent(12,{evidence:600});heavy.rows('sima_topics')[0].confidence_threshold='0.990';
  for(let i=1;i<=12;i++)await markWrong(heavy,T1,'s'+i,{now:NOW});
