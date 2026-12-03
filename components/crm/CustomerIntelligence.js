@@ -6,7 +6,7 @@ import {
  Sparkles,Pencil,Phone,Instagram,MapPin,StickyNote,CheckCircle2,
  ArrowRight,ChevronLeft,Clock3,ShieldAlert,Send,UserRound
 } from 'lucide-react';
-import {customerIntelligence,rankCustomers} from '../../lib/crm/customer-intelligence.mjs';
+import {customerIntelligence,rankCustomers,customerMemory} from '../../lib/crm/customer-intelligence.mjs';
 import styles from './CustomerIntelligence.module.css';
 import HistorySyncPanel from './HistorySyncPanel';
 import {socialProfile} from '../../lib/crm/social-profile.mjs';
@@ -28,7 +28,7 @@ function CustomerAvatar({customer,large=false}){
   {valid&&!failed?<img src={url} alt={`تصویر پروفایل ${customer.name}`} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:initials(customer.name)}
  </span>;
 }
-export default function CustomerIntelligence({db,userId,customers,interactions,orders,leads,tasks,informationQueue,fields,onAdd,onEdit,onRefresh}){
+export default function CustomerIntelligence({db,userId,customers,interactions,orders,leads,tasks,informationQueue,informationStates=[],fields,onAdd,onEdit,onRefresh,readOnly=false}){
  const [query,setQuery]=useState('');
  const [filter,setFilter]=useState('all');
  const [selectedId,setSelectedId]=useState('');
@@ -58,7 +58,7 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
  async function saveNote(e){
   e.preventDefault();
   const message=note.trim(),customerId=selected?.customer.id;
-  if(!message||!customerId||saving)return;
+  if(readOnly||!message||!customerId||saving)return;
   setSaving(true);setError('');setSuccess('');
   const {error:dbError}=await db.from('crm_interactions').insert({tenant_id:userId,customer_id:customerId,channel:'manual',direction:'outbound',kind:'note',body:message});
   if(dbError)setError('یادداشت ذخیره نشد؛ اتصال و دسترسی سیما را بررسی کنید.');
@@ -66,7 +66,7 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
   setSaving(false);
  }
  async function completeTask(taskId){
-  if(!selected||busyTask)return;
+  if(readOnly||!selected||busyTask)return;
   setBusyTask(taskId);setError('');setSuccess('');
   const {error:dbError}=await db.from('crm_tasks').update({status:'completed',result:'تکمیل‌شده از پروفایل مشتری'}).eq('id',taskId).eq('tenant_id',userId).eq('customer_id',selected.customer.id).eq('status','scheduled');
   if(dbError)setError('تغییر وضعیت پیگیری ذخیره نشد.');
@@ -76,7 +76,7 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
  async function advanceLead(lead){
   const stages=['new','qualified','offered','won'];
   const index=stages.indexOf(lead.stage);
-  if(!selected||busyLead||index<0||index>=stages.length-1)return;
+  if(readOnly||!selected||busyLead||index<0||index>=stages.length-1)return;
   setBusyLead(lead.id);setError('');setSuccess('');
   const {data:updated,error:dbError}=await db.from('crm_leads')
    .update({stage:stages[index+1]})
@@ -88,7 +88,7 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
  }
  const counts={
   needs_reply:profiles.filter(p=>p.needsReply).length,
-  followups:profiles.filter(p=>p.overdue||p.scheduled.length>0).length,
+  followups:profiles.filter(p=>!p.customer.do_not_contact&&(p.overdue||p.scheduled.length>0)).length,
   buyers:profiles.filter(p=>p.orderCount>0).length,
   opportunities:profiles.filter(p=>p.opportunities.length>0).length,
   quiet:profiles.filter(p=>p.score===null).length
@@ -100,9 +100,9 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
  return <div className={styles.shell} dir="rtl" aria-label="پرونده هوشمند مشتریان سیما">
   <div className={styles.topline}>
    <div><div className={styles.eyebrow}><Sparkles size={14}/> DELSA / SIMA CUSTOMER INTELLIGENCE</div><h3>پروفایل هوشمند مشتریان</h3><p>داده‌های واقعی، تاریخچهٔ ارتباطات و اقدام بعدی در یک نمای واحد</p></div>
-   <button type="button" className={styles.primary} onClick={onAdd}><Plus size={16}/> مشتری جدید</button>
+   {!readOnly&&<button type="button" className={styles.primary} onClick={onAdd}><Plus size={16}/> مشتری جدید</button>}
   </div>
-  <details className={styles.advanced}><summary>همگام‌سازی و بازخوانی تاریخچه (پیشرفته)</summary><HistorySyncPanel onRefresh={onRefresh}/></details>
+  {!readOnly&&<details className={styles.advanced}><summary>همگام‌سازی و بازخوانی تاریخچه (پیشرفته)</summary><HistorySyncPanel onRefresh={onRefresh}/></details>}
   <div className={styles.columns}>
    <aside className={styles.queue+(mobileDetail?' '+styles.hideMobile:'')} aria-label="فهرست مشتریان">
     <div className={styles.sideHeader}><div><span className={styles.eyebrow}>MY CUSTOMERS</span><h4>مشتریان <span className={styles.count}>{readable(customers.length)}</span></h4></div><UserRound size={19}/></div>
@@ -119,7 +119,7 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
    <section className={styles.main+(mobileDetail?' '+styles.showMobile:'')} aria-label="پرونده انتخاب‌شده">
     {!selected?<div className={styles.blank}><UserRound size={36}/><h4>مشتری انتخاب نشده است</h4><p>برای دیدن پرونده یک مشتری از فهرست انتخاب کنید.</p></div>:<>
      <button type="button" className={styles.back} onClick={()=>setMobileDetail(false)}><ArrowRight size={16}/> بازگشت به فهرست</button>
-     <header className={styles.profileHead}><CustomerAvatar customer={customer} large/><div className={styles.profileTitle}><div className={styles.eyebrow}>CUSTOMER 360° PROFILE</div><h3>{customer.name}</h3><div className={styles.profileBadges}><span>{statusNames[customer.status]||'مشتری'}</span>{(customer.instagram||customer.custom_fields?.social_username)&&<span dir="ltr">@{customer.instagram||customer.custom_fields?.social_username}</span>}{customer.do_not_contact&&<span className={styles.warn}>عدم تماس</span>}</div></div><button type="button" className={styles.edit} onClick={()=>onEdit(customer)}><Pencil size={15}/> ویرایش پرونده</button></header>
+     <header className={styles.profileHead}><CustomerAvatar customer={customer} large/><div className={styles.profileTitle}><div className={styles.eyebrow}>CUSTOMER 360° PROFILE</div><h3>{customer.name}</h3><div className={styles.profileBadges}><span>{statusNames[customer.status]||'مشتری'}</span>{(customer.instagram||customer.custom_fields?.social_username)&&<span dir="ltr">@{customer.instagram||customer.custom_fields?.social_username}</span>}{customer.do_not_contact&&<span className={styles.warn}>عدم تماس</span>}</div></div>{!readOnly&&<button type="button" className={styles.edit} onClick={()=>onEdit(customer)}><Pencil size={15}/> ویرایش پرونده</button>}</header>
      <div className={styles.miniStats}><div><span><MessageSquare size={14}/> تعاملات ثبت‌شده</span><strong>{readable(selected.interactionCount)}</strong></div><div><span><ShoppingBag size={14}/> خریدهای ثبت‌شده</span><strong>{readable(selected.orderCount)}</strong></div><div><span><TrendingUp size={14}/> مجموع خرید ثبت‌شده</span><strong>{money(selected.spend)}</strong></div></div>
      <div className={styles.tabs} role="tablist" aria-label="بخش پرونده">{tabs.map(([k,v])=><button role="tab" aria-selected={tab===k} type="button" className={tab===k?styles.tabActive:''} key={k} onClick={()=>setTab(k)}>{v}</button>)}</div>
      {tab==='summary'?<div className={styles.content}>
@@ -133,15 +133,18 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
       {!!customer.tags?.trim()&&<div className={styles.tags}>{customer.tags.split(/[,،]/).map(t=>t.trim()).filter(Boolean).slice(0,16).map(t=><span key={t}>{t}</span>)}</div>}
       {!!customer.notes?.trim()&&<div className={styles.noteBox}><StickyNote size={16}/><div><strong>یادداشت پرونده</strong><p>{customer.notes}</p></div></div>}
       {!!customFields.length&&<><div className={styles.groupTitle}><h4>اطلاعات اختصاصی</h4><small>{readable(customFields.length)} فیلد</small></div><div className={styles.dynamicFields}>{customFields.map(([k,v])=><div key={k}><small>{labels.get(k)||k}</small><strong>{Array.isArray(v)?v.join('، '):String(v)}</strong></div>)}</div></>}
+      <MemoryOverview memory={customerMemory(customer,fields,informationStates,informationQueue)}/>
+      <div className={styles.groupTitle}><h4><MessageSquare size={15}/> خلاصهٔ گفت‌وگو</h4><small>بر اساس پیام‌های بارگذاری‌شده</small></div>
+      <ConversationOverview overview={selected.conversation}/>
       <div className={styles.groupTitle}><h4><Sparkles size={15}/> نیازهای مطرح‌شده در پیام‌ها</h4><small>قواعد متنی قابل‌ردیابی</small></div>
       {selected.needs?.length?<div className={styles.needGrid}>{selected.needs.map(need=><article key={need.key} className={styles.needItem}><strong>{need.label}</strong><p>«{need.evidence}»</p><small>{stamp(need.at)} · پیام دریافتی</small></article>)}</div>:<p className={styles.emptyText}>هنوز نشانهٔ قابل اتکایی از نیاز مشتری در پیام‌های ثبت‌شده پیدا نشده است.</p>}
       <div className={styles.groupTitle}><h4>فرصت‌های فروش</h4><small>{readable(selected.opportunities.length)} فرصت باز</small></div>
-      {selected.opportunities.length?<div className={styles.leadItems}>{selected.opportunities.slice(0,5).map(l=><div key={l.id} className={styles.leadCard}><div className={styles.leadTop}><strong>{l.title}</strong><span>{stageNames[l.stage]||'در جریان'}</span>{l.amount!=null&&<small>{money(l.amount)}</small>}</div><div className={styles.stageTrack} role="group" aria-label="مراحل فرصت فروش">{['new','qualified','offered','won'].map((stage,i)=><span key={stage} className={['new','qualified','offered','won'].indexOf(l.stage)>=i?styles.stageDone:''}>{stageNames[stage]}</span>)}</div><button type="button" disabled={!!busyLead} onClick={()=>advanceLead(l)}>{busyLead===l.id?'در حال ثبت…':'بردن به مرحله بعد ←'}</button></div>)}</div>:<p className={styles.emptyText}>فرصت فروش فعالی برای این مشتری ثبت نشده است.</p>}
+      {selected.opportunities.length?<div className={styles.leadItems}>{selected.opportunities.slice(0,5).map(l=><div key={l.id} className={styles.leadCard}><div className={styles.leadTop}><strong>{l.title}</strong><span>{stageNames[l.stage]||'در جریان'}</span>{l.amount!=null&&<small>{money(l.amount)}</small>}</div><div className={styles.stageTrack} role="group" aria-label="مراحل فرصت فروش">{['new','qualified','offered','won'].map((stage,i)=><span key={stage} className={['new','qualified','offered','won'].indexOf(l.stage)>=i?styles.stageDone:''}>{stageNames[stage]}</span>)}</div><button type="button" disabled={readOnly||!!busyLead} onClick={()=>advanceLead(l)}>{busyLead===l.id?'در حال ثبت…':'بردن به مرحله بعد ←'}</button></div>)}</div>:<p className={styles.emptyText}>فرصت فروش فعالی برای این مشتری ثبت نشده است.</p>}
       <div className={styles.groupTitle}><h4>آخرین فعالیت‌ها</h4><button type="button" onClick={()=>setTab('activity')}>دیدن همه <ChevronLeft size={14}/></button></div>
       <History items={selected.timeline.slice(0,5)}/>
      </div>:<div className={styles.content}>
       <div className={styles.groupTitle}><h4>تاریخچهٔ فعالیت‌های ثبت‌شده</h4><small>حداکثر ۹۰ رویداد اخیر از داده‌های بارگذاری‌شده</small></div>
-      <form className={styles.addNote} onSubmit={saveNote}><label htmlFor="sima-customer-note">افزودن یادداشت داخلی</label><textarea id="sima-customer-note" value={note} maxLength={8000} onChange={e=>setNote(e.target.value)} placeholder="مثلاً نیاز جدید مشتری، ترجیح خرید، نتیجهٔ گفت‌وگو…"/><button type="submit" disabled={saving||!note.trim()}><Send size={14}/> {saving?'در حال ثبت…':'ثبت یادداشت'}</button></form>
+      {!readOnly&&<form className={styles.addNote} onSubmit={saveNote}><label htmlFor="sima-customer-note">افزودن یادداشت داخلی</label><textarea id="sima-customer-note" value={note} maxLength={8000} onChange={e=>setNote(e.target.value)} placeholder="مثلاً نیاز جدید مشتری، ترجیح خرید، نتیجهٔ گفت‌وگو…"/><button type="submit" disabled={saving||!note.trim()}><Send size={14}/> {saving?'در حال ثبت…':'ثبت یادداشت'}</button></form>}
       <div className={styles.activityFilters}>{[['all','همه'],['interaction','تعامل'],['order','سفارش'],['lead','فرصت'],['task','پیگیری']].map(([k,v])=><button type="button" key={k} className={activityFilter===k?styles.chosen:''} onClick={()=>setActivityFilter(k)}>{v}</button>)}</div>
       <CustomerFullHistory key={customer.id} db={db} tenantId={userId} customerId={customer.id} fallback={timeline} filter={activityFilter}/>
      </div>}
@@ -152,8 +155,8 @@ export default function CustomerIntelligence({db,userId,customers,interactions,o
      <div className={styles.scorePanel}><span className={styles.eyebrow}><Sparkles size={14}/> CUSTOMER SIGNALS</span><h4>اولویت ارتباط</h4><div className={styles.scoreRing} style={{'--score':selected.score??0}}><div><strong>{selected.score==null?'—':readable(selected.score)}</strong><small>{selected.score==null?'داده ناکافی':selected.score>=75?'اولویت بالا':selected.score>=50?'اولویت متوسط':'اولویت معمول'}</small></div></div><p>امتیاز قواعدی بر اساس فعالیت ثبت‌شده است؛ نه پیش‌بینی قطعی خرید یا قضاوت دربارهٔ مشتری.</p>
       <div className={styles.reasons}>{selected.reasons.length?selected.reasons.slice(0,6).map((r,i)=><span key={i} className={r.positive?styles.positive:styles.negative}><span>{r.positive?'↗':'↘'}</span>{r.text}</span>):<span>برای محاسبهٔ امتیاز، سابقهٔ تعامل، خرید یا پیگیری لازم است.</span>}</div></div>
      <div className={styles.nextPanel}><div className={styles.groupTitle}><h4><CalendarClock size={16}/> قدم بعدی</h4></div><div className={styles.nextCard}><strong>{selected.next.title}</strong><p>{selected.next.description}</p>{selected.next.kind==='blocked'&&<ShieldAlert size={17} aria-label="عدم تماس"/>}</div>
-      {selected.scheduled.slice(0,3).map(t=><div className={styles.taskRow} key={t.id}><div><strong>{t.title}</strong><small>سررسید: {stamp(t.due_at)}</small></div><button type="button" disabled={!!busyTask} onClick={()=>completeTask(t.id)} title="ثبت تکمیل پیگیری"><CheckCircle2 size={17}/></button></div>)}
-      {!selected.scheduled.length&&<p className={styles.emptyText}>پیگیری زمان‌بندی‌شده‌ای وجود ندارد.</p>}
+      {!customer.do_not_contact&&selected.scheduled.slice(0,3).map(t=><div className={styles.taskRow} key={t.id}><div><strong>{t.title}</strong><small>سررسید: {stamp(t.due_at)}</small></div><button type="button" disabled={readOnly||!!busyTask} onClick={()=>completeTask(t.id)} title="ثبت تکمیل پیگیری"><CheckCircle2 size={17}/></button></div>)}
+      {(customer.do_not_contact||!selected.scheduled.length)&&<p className={styles.emptyText}>{customer.do_not_contact?'به درخواست مشتری، پیگیری ارتباطی پیشنهاد نمی‌شود.':'پیگیری زمان‌بندی‌شده‌ای وجود ندارد.'}</p>}
      </div>
      {(error||success)&&<p role={error?'alert':'status'} className={error?styles.error:styles.success}>{error||success}</p>}
     </>}
@@ -205,4 +208,21 @@ function CustomerFullHistory({db,tenantId,customerId,fallback,filter}){
 function History({items}){
  if(!items.length)return <div className={styles.emptyHistory}>هنوز فعالیتی در تاریخچهٔ این مشتری ثبت نشده است.</div>;
  return <div className={styles.history}>{items.map((item,i)=><article key={item.id||i} className={styles.event}><span className={styles.eventDot}>{item.type==='order'?<ShoppingBag size={14}/>:item.type==='task'?<CalendarClock size={14}/>:item.type==='lead'?<TrendingUp size={14}/>:<MessageSquare size={14}/>}</span><div><div className={styles.eventHeading}><strong>{item.label}</strong><small>{stamp(item.at)}</small></div><p>{item.text}</p>{item.channel&&<small>{item.channel} · {item.kind==='note'?'یادداشت داخلی':item.direction==='inbound'?'دریافتی':'ارسالی/ثبت‌شده'}</small>}</div></article>)}</div>;
+}
+
+function ConversationOverview({overview}){
+ if(!overview)return null;
+ const statuses={blocked:'عدم تماس',no_history:'پیامی ثبت نشده',uncertain:'ترتیب پیام‌ها نامشخص است',awaiting_review:'آخرین پیام دریافتی؛ نیازمند بررسی',last_outbound:'آخرین پیام ثبت‌شده ارسالی است'};
+ return <section aria-label="خلاصهٔ گفت‌وگو">
+  <p className={styles.emptyText}>{statuses[overview.status]} · {readable(overview.messageCount)} پیام</p>
+  <div className={styles.needGrid}>{[['آخرین پیام مشتری',overview.lastInbound],['آخرین پیام ارسالی',overview.lastOutbound]].map(([label,item])=><article key={label} className={styles.needItem}><strong>{label}</strong><p>{item?.text||'متن ثبت نشده'}</p>{item&&<small>{stamp(item.at)} · {item.channel}</small>}</article>)}</div>
+ </section>;
+}
+
+function MemoryOverview({memory}){
+ const display=v=>Array.isArray(v)?v.join('، '):v==null||v===''?'ثبت نشده':String(v);
+ return <section aria-label="حافظه مشتری"><div className={styles.groupTitle}><h4>حافظهٔ مشتری</h4><small>اطلاعات ثبت‌شده و شواهد موجود</small></div>
+ <div className={styles.needGrid}>{[['تأیید شده',memory.confirmed],['نیازمند بررسی',memory.pending],['بدون تأیید ثبت‌شده',memory.unverified]].map(([label,items])=><article key={label} className={styles.needItem}><strong>{label} · {readable(items.length)}</strong>{items.slice(0,10).map(f=><div key={f.id}><p>{f.label}: {display(f.value)}</p>{label==='نیازمند بررسی'&&<p>پیشنهاد: {display(f.proposed)}</p>}{f.quote&&<small>«{f.quote}»</small>}</div>)}{items.length>10&&<small>موارد بیشتر در بخش اطلاعات مشتریان</small>}</article>)}</div>
+ {memory.next&&<div className={styles.noteBox}><MessageSquare size={16}/><div><strong>اطلاعات تکمیلی پیشنهادی</strong><p>{memory.next.question}</p><small>اختیاری؛ پس از پاسخ به درخواست اصلی مشتری</small></div></div>}
+ </section>;
 }

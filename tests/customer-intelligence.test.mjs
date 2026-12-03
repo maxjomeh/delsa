@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {customerIntelligence,rankCustomers,detectCustomerNeeds} from '../lib/crm/customer-intelligence.mjs';
+import {customerIntelligence,rankCustomers,detectCustomerNeeds,conversationOverview,customerMemory} from '../lib/crm/customer-intelligence.mjs';
 const NOW=Date.parse('2026-10-19T08:00:00Z');
 const client={id:'c1',tenant_id:'t1',name:'مشتری نمونه',phone:'09123456789',status:'active',tags:'دوستدار محصول'};
 const other={id:'c2',tenant_id:'t1',name:'مشتری دوم',status:'new'};
@@ -68,4 +68,72 @@ test('note, outbound texts and attachment-only messages are not invented needs',
  {direction:'inbound',kind:'message',body:'[پیام دارای فایل یا رسانه بدون متن]'}
  ];
  assert.deepEqual(detectCustomerNeeds(rows),[]);
+});
+
+test('untrusted timestamps cannot overtake latest verified outbound reply',()=>{
+ const rows=[
+  item({id:'recent',direction:'outbound',kind:'message',body:'پاسخ ارسال شد',occurred_at:'2026-10-19T07:00:00Z'}),
+  item({id:'undated',direction:'inbound',kind:'message',body:'قیمت چنده؟',occurred_at:'bad-date'}),
+  item({id:'older',direction:'inbound',kind:'message',body:'موجودی؟',occurred_at:'2026-10-18T07:00:00Z'})
+ ];
+ const p=customerIntelligence([client],rows,[],[],[],[],NOW)[0];
+ assert.equal(p.needsReply,false);
+ assert.equal(p.latest.id,'recent');
+ assert.deepEqual(p.needs.map(x=>x.key),['stock']);
+ assert.equal(p.interactionCount,2);
+});
+test('attachment-only inbound remains visible for manual review',()=>{
+ const p=customerIntelligence([client],[item({
+  id:'attachment',direction:'inbound',kind:'message',
+  body:'[پیام دارای فایل یا رسانه بدون متن]',occurred_at:'2026-10-19T07:00:00Z'
+ })],[],[],[],[],NOW)[0];
+ assert.equal(p.needsReply,true);
+ assert.equal(p.next.kind,'reply');
+ assert.deepEqual(p.needs,[]);
+});
+test('contact opt-out removes reply alerts and actionable need cards',()=>{
+ const p=customerIntelligence([{...client,do_not_contact:true}],[item({
+  id:'inbound',direction:'inbound',kind:'message',
+  body:'قیمت چنده؟',occurred_at:'2026-10-19T07:00:00Z'
+ })],[],[],[],[],NOW)[0];
+ assert.equal(p.needsReply,false);
+ assert.deepEqual(p.needs,[]);
+ assert.equal(p.next.kind,'blocked');
+ assert.deepEqual(rankCustomers([p],'needs_reply'),[]);
+});
+
+test('internal notes do not clear unanswered messages or reuse stale needs',()=>{
+ const rows=[item({id:'old',kind:'message',direction:'inbound',body:'قیمت؟',occurred_at:'2026-10-18T07:00:00Z'}),item({id:'new',kind:'message',direction:'inbound',body:'سلام',occurred_at:'2026-10-19T06:00:00Z'}),item({id:'note',kind:'note',direction:'outbound',body:'یادداشت',occurred_at:'2026-10-19T07:00:00Z'})];
+ const p=customerIntelligence([client],rows,[],[],[],[],NOW)[0];
+ assert.equal(p.needsReply,true);
+ assert.equal(p.next.title,'پاسخ به آخرین پیام مشتری');
+});
+
+test('conversation overview preserves source excerpts and ignores internal notes',()=>{
+ const rows=[item({id:'i',kind:'message',direction:'inbound',body:'موجودی دارید؟',occurred_at:'2026-10-19T07:00:00Z'}),item({id:'o',kind:'message',direction:'outbound',body:'سلام',occurred_at:'2026-10-19T06:00:00Z'}),item({id:'n',kind:'note',direction:'outbound',body:'private note',occurred_at:'2026-10-19T08:00:00Z'})];
+ const overview=conversationOverview(rows);
+ assert.equal(overview.status,'awaiting_review');
+ assert.equal(overview.lastInbound.id,'i');
+ assert.equal(overview.lastOutbound.text,'سلام');
+ assert.equal(overview.messageCount,2);
+ assert.equal(conversationOverview(rows,true).status,'blocked');
+});
+test('conversation overview does not assert ordering for equal timestamps',()=>{
+ const at='2026-10-19T07:00:00Z';
+ assert.equal(conversationOverview([{kind:'message',direction:'inbound',occurred_at:at},{kind:'message',direction:'outbound',occurred_at:at}]).status,'uncertain');
+ assert.equal(conversationOverview([]).status,'no_history');
+});
+
+test('memory separates confirmed values, proposed corrections and unverified profile data',()=>{
+ const customer={...client,custom_fields:{color:'blue',size:'M',brand:'sample'}};
+ const fields=['color','size','brand'].map(key=>({id:key,key,label:key,enabled:true,tenant_id:'t1'}));
+ const states=[{customer_id:'c1',tenant_id:'t1',field_id:'color',status:'confirmed',source_quote:'blue'},{customer_id:'c1',tenant_id:'t1',field_id:'size',status:'review',proposed_value:'L'},{customer_id:'c1',tenant_id:'t2',field_id:'brand',status:'confirmed'}];
+ const queue=[{customer_id:'c1',question:'Which model?'}];
+ const m=customerMemory(customer,fields,states,queue);
+ assert.equal(m.confirmed[0].value,'blue');
+ assert.equal(m.pending[0].value,'M');
+ assert.equal(m.pending[0].proposed,'L');
+ assert.equal(m.unverified[0].value,'sample');
+ assert.equal(m.next.question,'Which model?');
+ assert.equal(customerMemory({...customer,do_not_contact:true},fields,states,queue).next,null);
 });
