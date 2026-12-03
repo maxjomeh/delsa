@@ -1,6 +1,7 @@
 'use client';
-import {useCallback,useEffect,useMemo,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {AlertCircle,CheckCircle2,Clock3,FileText,MessagesSquare,RefreshCcw,Save,Send,ShieldAlert,UserRound,BrainCircuit,BookOpen} from 'lucide-react';
+import CopilotReviewFeedback,{actionLabels,feedbackLabels} from './CopilotReviewFeedback';
 import styles from './HumanReviewWorkspace.module.css';
 import {socialProfile} from '../../lib/crm/social-profile.mjs';
 import {outboxStatusText} from '../../lib/crm/cima-outbox-status.mjs';
@@ -19,10 +20,13 @@ export default function HumanReviewWorkspace(){
  const [cases,setCases]=useState([]),[state,setState]=useState('all'),[query,setQuery]=useState(''),[offset,setOffset]=useState(0);
  const [hasMore,setHasMore]=useState(false),[selectedId,setSelectedId]=useState('');
  const [messages,setMessages]=useState([]),[selectedVersion,setSelectedVersion]=useState(null);
+ const [loadedCaseId,setLoadedCaseId]=useState(null);
+ const activeCase=useRef(null);
  const [draft,setDraft]=useState(''),[dirty,setDirty]=useState(false);
  const [sending,setSending]=useState(false),[lastSend,setLastSend]=useState(null),[sendEligibility,setSendEligibility]=useState(null);
  const [candidate,setCandidate]=useState(null),[suggestBusy,setSuggestBusy]=useState(false),[modelEnabled,setModelEnabled]=useState(false);
  const [memory,setMemory]=useState(null);
+ const [copilotAction,setCopilotAction]=useState(null),[candidateStale,setCandidateStale]=useState(false);
  const [feedbackVerdict,setFeedbackVerdict]=useState(null),[feedbackBusy,setFeedbackBusy]=useState(false);
  const [loading,setLoading]=useState(true),[historyLoading,setHistoryLoading]=useState(false),[saving,setSaving]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -39,46 +43,57 @@ export default function HumanReviewWorkspace(){
  useEffect(()=>{setLoading(true);load();const timer=setInterval(load,20000);return()=>clearInterval(timer);},[load]);
  const visible=useMemo(()=>cases.filter(x=>[x.customer?.name,x.customer?.instagram,x.customer?.phone,x.lastMessage?.body].join(' ').toLocaleLowerCase('fa-IR').includes(query.toLocaleLowerCase('fa-IR'))),[cases,query]);
  const selected=visible.find(x=>x.id===selectedId)||visible[0]||null;
- const stale=!!selected&&selectedVersion!==null&&selected.conversation_version!==selectedVersion;
+ const loaded=!!selected&&loadedCaseId===selected.id;
+ const stale=loaded&&selectedVersion!==null&&selected.conversation_version!==selectedVersion;
  const withinWindow=!!selected&&Number.isFinite(Date.parse(selected.last_occurred_at||''))&&Date.now()-Date.parse(selected.last_occurred_at)>0&&Date.now()-Date.parse(selected.last_occurred_at)<23*60*60*1000;
  const alreadyAttempted=!!lastSend&&lastSend.conversation_version===selectedVersion&&!(lastSend.status==='pending'&&lastSend.attempt_count===0);
- const canSend=sendEligibility?.canRequestSend!==false&&!!selected&&selected.channel==='instagram'&&!selected.customer?.do_not_contact&&withinWindow&&!stale&&!alreadyAttempted&&!saving&&!sending&&selectedVersion!==null&&draft.trim().length>0&&draft.length<=4000;
+ const canSend=sendEligibility?.canRequestSend!==false&&loaded&&selected.channel==='instagram'&&!selected.customer?.do_not_contact&&withinWindow&&!stale&&!alreadyAttempted&&!saving&&!sending&&selectedVersion!==null&&draft.trim().length>0&&draft.length<=4000;
  useEffect(()=>{
+  activeCase.current=selected?.id??null;
   if(!selected)return;
   let active=true;
-  setSelectedVersion(null);setLastSend(null);setSendEligibility(null);setCandidate(null);setMemory(null);setFeedbackVerdict(null);setHistoryLoading(true);setMessages([]);
+  setLoadedCaseId(null);setSelectedVersion(null);setLastSend(null);setSendEligibility(null);setCandidate(null);setMemory(null);setFeedbackVerdict(null);setCopilotAction(null);setCandidateStale(false);setHistoryLoading(true);setMessages([]);
   fetch('/api/crm/memory?'+new URLSearchParams({caseId:selected.id,customerId:selected.customer_id}),{cache:'no-store'})
    .then(r=>r.ok?r.json():null).then(j=>{if(active&&j)setMemory(j);}).catch(()=>{});
   fetch('/api/crm/copilot?caseId='+encodeURIComponent(selected.id),{cache:'no-store'})
-   .then(r=>r.ok?r.json():null).then(j=>{if(active&&j){setCandidate(j.candidate||null);setModelEnabled(j.modelEnabled===true);setFeedbackVerdict(j.feedback?.verdict||null);}}).catch(()=>{});
+   .then(r=>r.ok?r.json():null).then(j=>{if(active&&j){setCandidate(j.candidate||null);setModelEnabled(j.modelEnabled===true);setFeedbackVerdict(j.feedback?.verdict||null);setCopilotAction(j.action);setCandidateStale(j.candidateStale===true);}}).catch(()=>{});
   fetch('/api/crm/reviews/send?caseId='+encodeURIComponent(selected.id),{cache:'no-store'})
    .then(r=>r.ok?r.json():null).then(j=>{if(active&&j){setLastSend(j.sends?.[0]||null);setSendEligibility(j.eligibility||null);}}).catch(()=>{});
   fetch('/api/crm/reviews?'+new URLSearchParams({caseId:selected.id,customerId:selected.customer_id}),{cache:'no-store'})
    .then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);return j;})
-   .then(j=>{if(!active)return;setMessages(j.messages||[]);setSelectedVersion(j.review.conversation_version);
+   .then(j=>{if(!active)return;setMessages(j.messages||[]);setSelectedVersion(j.review.conversation_version);setLoadedCaseId(selected.id);
      setDraft(selected.draft_text||'');setDirty(false);})
    .catch(()=>{if(active)setError('بارگذاری مکالمهٔ انتخاب‌شده انجام نشد.');})
    .finally(()=>{if(active)setHistoryLoading(false);});
-  return()=>{active=false;};
+  return()=>{active=false;activeCase.current=null;};
  },[selected?.id]);
- async function giveFeedback(verdict){
-  if(!candidate||feedbackVerdict||feedbackBusy||stale||candidate.conversation_version!==selectedVersion)return;
+ async function giveFeedback(verdict,evidence={}){
+  if(!loaded||!candidate||feedbackVerdict||feedbackBusy||stale||candidate.conversation_version!==selectedVersion)return;
   setFeedbackBusy(true);setError('');
   try{
-   const r=await fetch('/api/crm/copilot/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({caseId:selected.id,candidateId:candidate.id,verdict,correctedText:verdict==='incorrect'?draft:''})});
-   const j=await r.json();if(!r.ok)throw Error(j.error||'ثبت بازخورد ناموفق بود.');
-   setFeedbackVerdict(verdict);setNotice('بازخورد برای ارزیابی ثبت شد؛ هنوز باعث تغییر خودکار مدل نشده است.');
-  }catch(e){setError(e.message||'ثبت بازخورد انجام نشد.');}finally{setFeedbackBusy(false);}
+   const r=await fetch('/api/crm/copilot/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({caseId:selected.id,candidateId:candidate.id,version:selectedVersion,verdict,...evidence})});
+   const j=await r.json();
+   if(activeCase.current!==selected.id)return;
+   if(!r.ok){
+    if(r.status===409)setCandidate(null);
+    throw Error(j.error==='invalid_learning_evidence'?'یک سؤال هم‌معنی و پاسخ عمومیِ متفاوت، بدون اطلاعات شخصی یا تعهد تجاری وارد کنید.':'ثبت بازخورد انجام نشد. مکالمه و پیشنهاد را دوباره بررسی کنید.');
+   }
+   const recorded=j.feedback?.verdict;
+   setFeedbackVerdict(recorded);
+   if(recorded&&recorded!=='useful'){setCandidate(null);setCopilotAction(recorded==='missing_knowledge'?'verify_business_knowledge':'write_manually');}
+   setNotice('بازخورد ثبت شد. هیچ پیامی ارسال نشد.');
+  }catch(e){if(activeCase.current===selected.id)setError(e.message||'ثبت بازخورد انجام نشد.');}finally{setFeedbackBusy(false);}
  }
  async function suggestReply(){
-  if(!selected||suggestBusy||stale||selectedVersion===null)return;
+  if(!loaded||suggestBusy||stale||selectedVersion===null)return;
   setSuggestBusy(true);setNotice('');setError('');
   try{
    const r=await fetch('/api/crm/copilot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'suggest',caseId:selected.id,version:selectedVersion})});
-   const j=await r.json();if(!r.ok)throw Error(j.error==='conversation_changed_refresh'?'مکالمه تغییر کرده است؛ صفحه را تازه‌سازی کن.':j.error||'تحلیل انجام نشد.');
-   setCandidate(j.candidate||null);setFeedbackVerdict(null);
+   const j=await r.json();if(activeCase.current!==selected.id)return;
+   if(!r.ok)throw Error(j.error==='conversation_changed_refresh'?'مکالمه تغییر کرده است؛ صفحه را تازه‌سازی کن.':j.error||'تحلیل انجام نشد.');
+   setCandidate(j.candidate||null);setFeedbackVerdict(j.feedback?.verdict||null);setCopilotAction(j.action);setCandidateStale(j.candidateStale===true);
    setNotice(j.message||'تحلیل ثبت شد؛ ارسال پیام همچنان نیازمند اقدام شماست.');
-  }catch(e){setError(e.message||'تحلیل انجام نشد.');}finally{setSuggestBusy(false);}
+  }catch(e){if(activeCase.current===selected.id)setError(e.message||'تحلیل انجام نشد.');}finally{setSuggestBusy(false);}
  }
  async function sendReply(){
   if(!canSend||!selected)return;
@@ -96,7 +111,7 @@ export default function HumanReviewWorkspace(){
   finally{setSending(false);}
  }
  async function saveDraft(){
-  if(!selected||saving||stale)return;
+  if(!loaded||saving||stale)return;
   setSaving(true);setError('');setNotice('');
   try{
    const response=await fetch('/api/crm/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_draft',id:selected.id,version:selectedVersion,text:draft})});
@@ -141,13 +156,13 @@ export default function HumanReviewWorkspace(){
       </div>
       <div className={styles.composer}><label htmlFor="cima-human-draft">پیش‌نویس پاسخ انسانی</label>
        {stale&&<p className={styles.error}><AlertCircle size={15}/> مکالمه در حین نوشتن به‌روز شده است؛ پیش از ذخیره متن را بررسی و صفحه را تازه‌سازی کن.</p>}
-       <textarea id="cima-human-draft" value={draft} onChange={e=>{setDraft(e.target.value);setDirty(true);}} maxLength={4000} rows={5} placeholder="پاسخ را بنویسید. ذخیرهٔ پیش‌نویس ارسال نمی‌کند؛ ارسال واقعی دکمهٔ جدا دارد…"/>
+       <textarea id="cima-human-draft" value={loaded?draft:''} disabled={!loaded} onChange={e=>{setDraft(e.target.value);setDirty(true);}} maxLength={4000} rows={5} placeholder="پاسخ را بنویسید. ذخیرهٔ پیش‌نویس ارسال نمی‌کند؛ ارسال واقعی دکمهٔ جدا دارد…"/>
        {!withinWindow&&<small className={styles.sendWarning}>مهلت پاسخ عادی به این پیام تمام شده؛ برای ارسال جدید باید مشتری دوباره پیام بدهد.</small>}
        {selected.customer?.do_not_contact&&<small className={styles.sendWarning}>این مشتری اجازهٔ تماس ندارد؛ ارسال مسدود است.</small>}
        {sendEligibility?.reasons?.length>0&&<div className={styles.sendWarning} role="status">دلیل غیرفعال‌بودن ارسال: {sendEligibility.reasons.map(r=>({reply_window_closed:'مهلت پاسخ عادی اینستاگرام تمام شده',channel_not_enabled:'ارسال برای این کانال هنوز فعال نیست',conversation_not_open:'این گفتگو قبلاً رسیدگی شده یا بسته است',contact_opted_out:'مشتری اجازهٔ تماس ندارد',channel_not_configured:'تنظیمات اتصال Zernio در این محیط کامل نیست',already_attempted:'برای همین نوبت مکالمه قبلاً تلاش ارسال ثبت شده است'})[r]||r).join(' · ')}</div>}
        {lastSend?.status==='pending'&&lastSend?.attempt_count===0&&<small className={styles.sendWarning}>{withinWindow?'درخواست قبلی بدون تلاش ارسال در صف مانده است؛ ادامهٔ آن فقط پس از کنترل دوبارهٔ شرایط و تأیید شما مجاز است.':'درخواست قبلی ارسال نشده و مهلت پاسخ به آن تمام شده است؛ ارسال دوباره مجاز نیست.'}</small>}
        {lastSend&&<div className={styles.sendReceipt}>وضعیت درخواست: <strong>{outboxStatusText(lastSend)}</strong></div>}
-       <div className={styles.actionRow}><small>{dirty?'تغییرات هنوز ذخیره نشده‌اند.':'ذخیرهٔ پیش‌نویس جدا از ارسال واقعی است.'}</small><div className={styles.sendActions}><button type="button" onClick={saveDraft} disabled={saving||sending||stale||selectedVersion===null}><Save size={16}/>{saving?'در حال ذخیره…':'ذخیره پیش‌نویس'}</button><button type="button" className={styles.sendButton} onClick={sendReply} disabled={!canSend}><Send size={16}/>{sending?'در حال ارسال…':'ارسال واقعی به اینستاگرام'}</button></div></div>
+       <div className={styles.actionRow}><small>{dirty?'تغییرات هنوز ذخیره نشده‌اند.':'ذخیرهٔ پیش‌نویس جدا از ارسال واقعی است.'}</small><div className={styles.sendActions}><button type="button" onClick={saveDraft} disabled={!loaded||saving||sending||stale||selectedVersion===null}><Save size={16}/>{saving?'در حال ذخیره…':'ذخیره پیش‌نویس'}</button><button type="button" className={styles.sendButton} onClick={sendReply} disabled={!canSend}><Send size={16}/>{sending?'در حال ارسال…':'ارسال واقعی به اینستاگرام'}</button></div></div>
       </div>
      </>}
     </section>
@@ -156,13 +171,16 @@ export default function HumanReviewWorkspace(){
      {selected?<><div className={styles.copilot}>
        <div className={styles.copilotTop}><BrainCircuit size={18}/><strong>پیشنهاد پاسخ مستند سیما</strong></div>
        <p>مدل زبانی: {modelEnabled?'آماده برای پیش‌نویسِ تحت نظارت':'فعلاً متصل نیست'} · امتیاز اطمینان: هنوز کالیبره نشده</p>
-       <button type="button" onClick={suggestReply} disabled={suggestBusy||stale||selectedVersion===null}>{suggestBusy?'در حال بررسی…':'بررسی ریسک و تولید پیشنهاد'}</button>
-       {candidate&&candidate.conversation_version===selectedVersion&&<div className={styles.candidate}>
+       <button type="button" onClick={suggestReply} disabled={!loaded||suggestBusy||stale||selectedVersion===null||selected.customer?.do_not_contact||copilotAction==='wait_for_inbound'}>{suggestBusy?'در حال بررسی…':'بررسی ریسک و تولید پیشنهاد'}</button>
+       {loaded&&!stale&&!selected.customer?.do_not_contact&&actionLabels[copilotAction]&&<p role="status">{actionLabels[copilotAction]}</p>}
+       {loaded&&!stale&&feedbackLabels[feedbackVerdict]&&<p role="status">{feedbackLabels[feedbackVerdict]}</p>}
+       {loaded&&!stale&&candidateStale&&<p>پیشنهاد قبلی دیگر معتبر نیست. متن این نوبت را دستی بررسی کنید.</p>}
+       {loaded&&!stale&&!selected.customer?.do_not_contact&&candidate&&candidate.conversation_version===selectedVersion&&<div className={styles.candidate}>
         <small>ریسک: {candidate.risk_level==='high'?'بالا':candidate.risk_level==='medium'?'متوسط':'کم'} · {candidate.kind==='llm_grounded'?'پیشنهاد مدل — نیازمند راستی‌آزمایی':candidate.kind==='approved_faq'?'متن از منبع تأییدشده':candidate.kind==='blocked'?'ممنوعیت پاسخ قطعی':'کمبود دانش معتبر'}</small>
         {candidate.suggestion?<><p>{candidate.suggestion}</p><button type="button" onClick={()=>{setDraft(candidate.suggestion);setDirty(true);setNotice('پیشنهاد وارد پیش‌نویس شد؛ قبل از ارسال بررسی و ویرایش کن.');}}>استفاده در پیش‌نویس، بدون ارسال</button></>:<p>پاسخ مطمئن قابل پیشنهاد نیست؛ خودت پاسخ را بنویس و منابع را بررسی کن.</p>}
         {Array.isArray(candidate.cited_entries)&&candidate.cited_entries.length>0&&<div className={styles.citations}><BookOpen size={14}/>{candidate.cited_entries.map(e=><span key={e.id}>{e.title} · نسخهٔ {e.revision}</span>)}</div>}
         {Array.isArray(candidate.reason_codes)&&candidate.reason_codes.length>0&&<small>دلایل: {candidate.reason_codes.join(' · ')}</small>}
-        <div className={styles.feedback}>{feedbackVerdict?<small>بازخورد ثبت‌شده: {feedbackVerdict==='useful'?'مفید بود':feedbackVerdict==='incorrect'?'نیازمند اصلاح':'کمبود دانش'} </small>:<><small>این نتیجه برای یادگیری آینده چطور بود؟</small><button disabled={feedbackBusy} type="button" onClick={()=>giveFeedback('useful')}>مفید</button><button disabled={feedbackBusy} type="button" onClick={()=>giveFeedback('incorrect')}>نادرست</button><button disabled={feedbackBusy} type="button" onClick={()=>giveFeedback('missing_knowledge')}>نیازمند دانش</button></>}</div>
+        {!feedbackVerdict&&<CopilotReviewFeedback key={candidate.id} candidate={candidate} busy={feedbackBusy} submit={giveFeedback}/>}
        </div>}
       </div>{memory&&<div className={styles.memory}><strong>حافظهٔ مستند مشتری</strong>
        <small>شمارهٔ پروفایل: {memory.customer?.phone||'ثبت‌نشده'} · اعتبارسنجی: {memory.customer?.phoneVerification==='unknown'?'تأیید نشده':'تأییدشده'}</small>

@@ -78,7 +78,7 @@ test('paid-model quota defaults to 20 per tenant and blocks unbounded retries',(
  assert.match(sql,/on conflict\(tenant_id,usage_day\) do update/);
  assert.match(sql,/grant execute on function public\.sima_claim_model_quota\(uuid\) to service_role/);
  assert.match(copilot,/sima_claim_model_quota/);
- assert.match(copilot,/prior\?\.kind==='llm_grounded'/);
+ assert.match(copilot,/if\(prior\|\|!context\.decision/);
 });
 
 test('explicit admin disable takes priority over legacy OpenAI environment fallback',()=>{

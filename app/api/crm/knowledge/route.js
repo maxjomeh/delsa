@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server';
 import {createClient} from '../../../../lib/supabase/server';
 import {serverDatabase} from '../../../../lib/crm/instagram';
+import {loadCopilotLearning} from '../../../../lib/crm/copilot-learning-store.mjs';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const json=(value,status=200)=>NextResponse.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -14,7 +15,12 @@ async function owner(){
 }
 export async function GET(request){
  const ctx=await owner();if(!ctx.id)return json({error:'crm_access_required'},ctx.status);
- const state=new URL(request.url).searchParams.get('status')||'all';
+ const params=new URL(request.url).searchParams;
+ if(params.get('view')==='copilot-learning'){
+  try{return json({learning:await loadCopilotLearning(serverDatabase(),ctx.id)});}
+  catch{return json({error:'copilot_learning_unavailable'},503);}
+ }
+ const state=params.get('status')||'all';
  if(!['all','draft','approved','revoked'].includes(state))return json({error:'invalid_filter'},400);
  const db=serverDatabase();
  let q=db.from('sima_knowledge_entries')
