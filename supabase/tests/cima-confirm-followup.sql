@@ -14,6 +14,11 @@ insert into public.crm_leads(id,tenant_id,customer_id,title,stage)
  select lead,owner_id,customer,'فرصت آزمایشی','offered' from fixture
  union all select other_lead,owner_id,customer,'فرصت بسته','lost' from fixture;
 
+-- Recreate the authenticated subscription read used by the hosted entitlement check.
+grant select on public.customer_subscriptions to authenticated;
+alter table public.customer_subscriptions enable row level security;
+create policy phase6_fixture_own_subscription on public.customer_subscriptions
+for select to authenticated using(customer_id=(select auth.uid()));
 set local role authenticated;
 select set_config('request.jwt.claim.sub',(select other_id::text from fixture),true);
 do $$
