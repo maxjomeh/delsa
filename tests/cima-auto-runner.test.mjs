@@ -2,11 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runAutoAnswers} from '../lib/crm/auto-runner.mjs';
+import {topicConfidence} from '../lib/crm/topic-confidence.mjs';
 import {dispatchClaimed} from '../lib/crm/outbox-dispatch.mjs';
 import {NOW,HOURS_REPLY} from './helpers/conversations.mjs';
-import {T1,ACCOUNT,world,handlers,zernio,build,run} from './helpers/auto-fixture.mjs';
+import {T1,ACCOUNT,world,handlers,zernio,build,run as fixtureRun} from './helpers/auto-fixture.mjs';
 import {fakeDb} from './helpers/fake-db.mjs';
 
+const run=(db,options)=>({...fixtureRun(db,options),measureConfidence:(rows,opts)=>({...topicConfidence(rows,opts),prospectiveSamples:40})});
+
+test('real evaluator blocks live delivery based solely on historical evidence',async()=>{
+ const db=build(),z=zernio();
+ const result=await runAutoAnswers({...fixtureRun(db),request:z.request});
+ assert.equal(result.blocked,1);assert.equal(result.sent,0);assert.equal(z.calls.length,0);
+ assert.ok(db.rows('sima_auto_answers')[0].reasons.includes('PROSPECTIVE_EVIDENCE_REQUIRED'));
+});
 const decisions=db=>db.rows('sima_auto_answers');
 const rpcNames=db=>db.calls.filter(c=>c.op==='rpc').map(c=>c.table.slice(4));
 const minutes=m=>new Date(NOW-m*60000).toISOString();
