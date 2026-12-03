@@ -26,6 +26,8 @@ jobs:
       - run: npm run i18n:check
       - name: CIMA regression tests
         run: node --test tests/cima-*.test.mjs
+      - name: CRM dashboard, onboarding and connection acceptance
+        run: node --test tests/today-summary.test.mjs tests/customer-intelligence.test.mjs supabase/tests/crm-ui.test.cjs supabase/tests/customer-dashboard.test.cjs supabase/tests/zernio.test.cjs
       - name: Website builder regressions
         run: node --test supabase/tests/builder-*.test.cjs
   database:

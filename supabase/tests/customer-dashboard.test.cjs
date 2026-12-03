@@ -13,8 +13,8 @@ assert(overview([sub('site_builder')]).includes('ورود به سایت‌ساز
 assert(overview([sub('apu')]).includes('منابع فعال APU'));
 assert(!overview([sub('apu')]).includes('ورود به سایت‌ساز'));
 assert(overview([]).includes('هنوز اشتراک فعالی نداری'));
-const Dashboard=load('components/CustomerDashboard.js',{'../lib/site-builder':{FREE_BUILDER_ENABLED:true},'react':fakeReact,'next/link':({children,...p})=>React.createElement('a',p,children),'next/dynamic':()=>()=>null,'./ChatMessage':()=>null,'./TodayBoard':()=>React.createElement('i',null,'TODAY_BOARD'),'./ApuWorkspace':()=>null,'./CustomerServiceOverview':Overview,'../lib/supabase/client':{createClient:()=>({})},'../lib/subscription-days':{daysRemainingIran:()=>1},'lucide-react':icons}).default;
-const dash=subs=>renderToStaticMarkup(React.createElement(Dashboard,{userId:'test',name:'مشتری',hasApu:subs.some(s=>s.product_id==='apu'),subscriptions:subs,initialSources:[],initialRules:[],initialRuns:[],initialMessages:[]}));
+const Dashboard=load('components/CustomerDashboard.js',{'../lib/site-builder':{FREE_BUILDER_ENABLED:true},'react':fakeReact,'next/link':({children,...p})=>React.createElement('a',p,children),'next/dynamic':()=>()=>null,'./ChatMessage':()=>null,'./crm/CrmOnboarding':({access})=>React.createElement('i',null,'CRM_'+access.state),'./crm/useCrmConnection':()=>({}),'../lib/crm/commercial-readiness.mjs':require(root+'lib/crm/commercial-readiness.mjs'),'./TodayBoard':()=>React.createElement('i',null,'TODAY_BOARD'),'./ApuWorkspace':()=>null,'./CustomerServiceOverview':Overview,'../lib/supabase/client':{createClient:()=>({})},'../lib/subscription-days':{daysRemainingIran:()=>1},'lucide-react':icons}).default;
+const dash=(subs,initialTab='overview',initialCrmEntitlement='active')=>renderToStaticMarkup(React.createElement(Dashboard,{userId:'test',name:'مشتری',initialTab,initialCrmEntitlement,hasApu:subs.some(s=>s.product_id==='apu'),subscriptions:subs,initialSources:[],initialRules:[],initialRuns:[],initialMessages:[]}));
 assert(!dash([sub('site_builder')]).includes('سیستم APU'));
 assert(dash([sub('apu')]).includes('سیستم APU'));
 assert(!dash([sub('apu')]).includes('مدیریت منابع'));
@@ -47,8 +47,10 @@ if(expected)await assert.rejects(Page(),{message:'REDIRECT:'+expected});else ass
 (async()=>{for(const p of ['app/(main)/login/page.js','app/(main)/admin/login/page.js']){await testLogin(p,{id:'u'},'admin','/admin');await testLogin(p,{id:'u'},'user','/dashboard');await testLogin(p,null,null,null)}console.log('PASS: service-specific overview/menu and customer/admin session return routing');})();
 
 assert(dash([sub("crm")]).includes("سیما · CRM"));
-assert(!dash([]).includes("سیما · CRM"));
-assert(!dash([{...sub("crm"),expires_at:"2020-01-01"}]).includes("سیما · CRM"));
-assert(!dash([{...sub("crm"),starts_at:"2098-01-01"}]).includes("سیما · CRM"));
+assert(dash([],'crm').includes("CRM_inactive"));
+assert(dash([{...sub("crm"),starts_at:"2019-01-01",expires_at:"2020-01-01"}],'crm').includes("CRM_expired"));
+assert(dash([{...sub("crm"),starts_at:"2098-01-01"}],'crm').includes("CRM_upcoming"));
+assert(!dash([sub("crm")],'overview','unavailable').includes("TODAY_BOARD"));
+assert(dash([sub("crm")],'crm','denied').includes("CRM_unavailable"));
 assert(overview([sub("crm")]).includes("ورود به سیما"));
-console.log("PASS: CRM navigation follows active subscriptions; unassigned, expired and future access hidden");
+console.log("PASS: active CRM opens Today; inactive, expired, future and unverified access are gated");
