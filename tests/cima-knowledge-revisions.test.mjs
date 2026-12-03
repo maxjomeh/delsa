@@ -42,7 +42,7 @@ test('owner can approve the loaded draft; writes remain tenant and revision scop
  assert.equal((await api.post(2)).status,200);
  assert.equal(api.writes[0].status,'approved');
  assert.equal(api.writes[0].revision,3);
- assert.deepEqual(api.queries.slice(-3),[['tenant_id','tenant'],['id',entryId],['revision',2]]);
+ assert.deepEqual(api.queries.slice(-4),[['tenant_id','tenant'],['id',entryId],['revision',2],['status','draft']]);
  const raced=handler({id:entryId,revision:2,status:'draft'},{lostRace:true});
  assert.equal((await raced.post(2)).body.error,'knowledge_modified_refresh');
  const revoked=handler({id:entryId,revision:2,status:'revoked'});
