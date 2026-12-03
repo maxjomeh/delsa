@@ -252,3 +252,37 @@ test('failed evidence reads stop both simulation and live decisions',async()=>{
   assert.equal(decisions(db).length,0);assert.equal(z.calls.length,0);
  }
 });
+
+test('stale anchors and ambiguous message timestamps cannot create decisions',async()=>{
+ for(const mode of ['dry_run','live']){
+  for(const kind of ['newer','tie','wrong_anchor']){
+   const db=build(),z=zernio(),m=db.rows('crm_interactions')[0];
+   if(kind==='wrong_anchor')db.rows('sima_human_review_cases')[0].last_message_id='wrong';
+   else db.rows('crm_interactions').push({...m,id:'new',occurred_at:kind==='tie'?m.occurred_at:minutes(1)});
+   await runAutoAnswers({...run(db,{mode}),request:z.request});
+   assert.equal(decisions(db).length,0,kind);assert.equal(z.calls.length,0);
+  }
+ }
+});
+test('case version changing during evaluation invalidates the decision',async()=>{
+ const db=build(),z=zernio();
+ await runAutoAnswers({...run(db,{mode:'dry_run'}),request:z.request,measureConfidence:(rows,opts)=>{
+  db.rows('sima_human_review_cases')[0].conversation_version++;
+  return topicConfidence(rows,opts);
+ }});
+ assert.equal(decisions(db).length,0);assert.equal(z.calls.length,0);
+});
+
+test('unavailable required fields prevent delivery',async()=>{
+ for(const table of ['crm_field_definitions','crm_information_states']){
+  const db=build({}, {refuse:{[table+'.select']:'unavailable'}}),z=zernio();
+  const result=await runAutoAnswers({...run(db),request:z.request});
+  assert.equal(result.blocked,1);assert.equal(z.calls.length,0);
+ }
+});
+test('failed emergency pause is reported and stops further attempts',async()=>{
+ const db=build({customers:4},{refuse:{'sima_autonomy_settings.update':'unavailable'}});
+ const z=zernio(()=>{throw Object.assign(new Error('x'),{status:503});});
+ const result=await runAutoAnswers({...run(db),request:z.request});
+ assert.equal(result.paused,false);assert.equal(result.skipped,'pause_persistence_failed');assert.equal(z.calls.length,3);
+});

@@ -212,3 +212,5 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261206_cima_subscription_read_gate.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/cima-subscription-read-gate.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261207_cima_evidence_immutable.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/cima-evidence-immutable.sql
