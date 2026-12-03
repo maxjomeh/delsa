@@ -2,11 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runAutoAnswers} from '../lib/crm/auto-runner.mjs';
+import {topicConfidence} from '../lib/crm/topic-confidence.mjs';
 import {dispatchClaimed} from '../lib/crm/outbox-dispatch.mjs';
 import {NOW,HOURS_REPLY} from './helpers/conversations.mjs';
-import {T1,ACCOUNT,world,handlers,zernio,build,run} from './helpers/auto-fixture.mjs';
+import {T1,ACCOUNT,world,handlers,zernio,build,run as fixtureRun} from './helpers/auto-fixture.mjs';
 import {fakeDb} from './helpers/fake-db.mjs';
 
+const run=(db,options)=>({...fixtureRun(db,options),measureConfidence:(rows,opts)=>({...topicConfidence(rows,opts),prospectiveSamples:40})});
+
+test('real evaluator blocks live delivery based solely on historical evidence',async()=>{
+ const db=build(),z=zernio();
+ const result=await runAutoAnswers({...fixtureRun(db),request:z.request});
+ assert.equal(result.blocked,1);assert.equal(result.sent,0);assert.equal(z.calls.length,0);
+ assert.ok(db.rows('sima_auto_answers')[0].reasons.includes('PROSPECTIVE_EVIDENCE_REQUIRED'));
+});
 const decisions=db=>db.rows('sima_auto_answers');
 const rpcNames=db=>db.calls.filter(c=>c.op==='rpc').map(c=>c.table.slice(4));
 const minutes=m=>new Date(NOW-m*60000).toISOString();
@@ -195,4 +204,36 @@ test('dispatch classification is the same as the human send route’s and never 
  }
  for(const file of ['outbox-dispatch','auto-runner'])assert.doesNotMatch(readFileSync(new URL(`../lib/crm/${file}.mjs`,import.meta.url),'utf8').split('\n').filter(l=>!l.trim().startsWith('//')).join('\n'),/setTimeout|setInterval|retry\s*\(|while\s*\(true\)/);
  return dispatchClaimed(async()=>({success:true,data:{messageId:'m'}}),{conversation_id:'c',account_id:'a',body:'b'},'o').then(r=>assert.deepEqual(r,{status:'accepted',providerMessageId:'m',errorCode:null}));
+});
+
+test('simulation works with tenant automatic delivery disabled and never calls provider',async()=>{
+ const db=build(),z=zernio();
+ db.rows('sima_autonomy_settings')[0].auto_enabled=false;
+ db.rows('sima_topics')[0].stage='suggest';
+ const r=await runAutoAnswers({...fixtureRun(db,{mode:'dry_run'}),request:z.request});
+ assert.equal(r.dryRun,1);assert.equal(r.sent,0);assert.equal(z.calls.length,0);assert.deepEqual(rpcNames(db),[]);
+ assert.equal(db.rows('sima_autonomy_settings')[0].auto_enabled,false);
+});
+test('incomplete turns and missing customer records cannot dispatch',async()=>{
+ for(const mutate of [
+ db=>{db.rows('crm_interactions')[0].body+=' '.repeat(601)+'قیمت';},
+ db=>{db.tables.set('crm_customers',[]);},
+ db=>{for(let i=0;i<12;i++)db.rows('crm_interactions').push({...db.rows('crm_interactions')[0],id:'extra'+i});}
+ ]){
+ const db=build(),z=zernio();mutate(db);
+ const r=await runAutoAnswers({...run(db),request:z.request});
+ assert.equal(r.sent,0);assert.equal(z.calls.length,0);assert.deepEqual(rpcNames(db),[]);
+ }
+});
+
+test('a tenant without autonomy settings can simulate without creating settings or sending',async()=>{
+ const db=build(),z=zernio();
+ db.tables.set('sima_autonomy_settings',[]);
+ db.rows('sima_topics')[0].stage='suggest';
+ const result=await runAutoAnswers({...fixtureRun(db,{mode:'dry_run'}),request:z.request});
+ assert.equal(result.dryRun,1);
+ assert.equal(result.sent,0);
+ assert.equal(z.calls.length,0);
+ assert.deepEqual(rpcNames(db),[]);
+ assert.deepEqual(db.rows('sima_autonomy_settings'),[]);
 });

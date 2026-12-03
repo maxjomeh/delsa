@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server';
 import {createClient} from '../../../../lib/supabase/server';
 import {serverDatabase} from '../../../../lib/crm/instagram';
+import {runAutoAnswers} from '../../../../lib/crm/auto-runner.mjs';
 import {autoMode} from '../../../../lib/crm/auto-answer.mjs';
 import {autoOverview,enableAuto,disableAuto,pauseAuto,resumeAuto,setCaps,markWrong} from '../../../../lib/crm/auto-store.mjs';
 // Owner control of automatic replies: the master switch, the kill switch, caps, the decision log and "this answer was wrong".
@@ -33,6 +34,11 @@ export async function POST(request){
  let body;try{body=await request.json();}catch{return reply({error:'invalid_body'},400);}
  const db=serverDatabase(),action=body?.action;
  let result;
+ if(action==='simulate'){
+  const summary=await runAutoAnswers({db,tenantId:ctx.id,mode:'dry_run',limit:5,verifySender:async()=>false,request:async()=>{throw Error('simulation_cannot_send');}});
+  if(summary.failed||summary.skipped?.endsWith('_unavailable'))return reply({error:'simulation_unavailable',summary},503);
+  return reply({ok:true,summary});
+ }
  if(action==='enable')result=await enableAuto(db,ctx.id,{acknowledged:body.acknowledged});
  else if(action==='disable')result=await disableAuto(db,ctx.id);
  else if(action==='pause')result=await pauseAuto(db,ctx.id);
