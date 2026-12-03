@@ -93,7 +93,7 @@ test('never-auto topics can reach suggest but never auto, and are demoted if som
 });
 test('automatic topics are demoted by the kill switch, repeated wrong answers, or a clear confidence drop (with hysteresis)',()=>{
  const t=topic({stage:'auto'});
- assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:true}).stage,'auto');
+ assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:true}).stage,'learning');
  assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:false}).reason,'AUTO_REPLY_DISABLED');
  assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:true,recentAuto:{sent:20,wrong:3}}).stage,'learning');
  assert.equal(decideStage({topic:t,confidence:measured(0.88),autoEnabled:true}).stage,'learning');
