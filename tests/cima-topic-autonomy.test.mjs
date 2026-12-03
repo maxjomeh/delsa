@@ -81,7 +81,7 @@ test('shadow -> suggest needs measured confidence AND enough shadow samples',()=
 });
 test('suggest -> auto requires the tenant switch, shadow evidence and lb >= threshold',()=>{
  const t=topic({stage:'suggest'});
- assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:true}).stage,'auto');
+ assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:true}).stage,'suggest');
  assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:false}).stage,'suggest','tenant switch off');
  assert.equal(decideStage({topic:t,confidence:measured(0.93,3),autoEnabled:true}).stage,'suggest','no shadow evidence');
  assert.equal(decideStage({topic:t,confidence:measured(0.89),autoEnabled:true}).stage,'suggest','below threshold');
@@ -95,10 +95,10 @@ test('automatic topics are demoted by the kill switch, repeated wrong answers, o
  const t=topic({stage:'auto'});
  assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:true}).stage,'auto');
  assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:false}).reason,'AUTO_REPLY_DISABLED');
- assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:true,recentAuto:{sent:20,wrong:3}}).stage,'shadow');
- assert.equal(decideStage({topic:t,confidence:measured(0.88),autoEnabled:true}).stage,'auto','within hysteresis: no flapping');
- assert.equal(decideStage({topic:t,confidence:measured(0.85),autoEnabled:true}).stage,'suggest');
- assert.equal(decideStage({topic:t,confidence:{status:'insufficient_data',lowerBound:0,shadowSamples:0},autoEnabled:true}).stage,'suggest');
+ assert.equal(decideStage({topic:t,confidence:measured(0.93),autoEnabled:true,recentAuto:{sent:20,wrong:3}}).stage,'learning');
+ assert.equal(decideStage({topic:t,confidence:measured(0.88),autoEnabled:true}).stage,'learning');
+ assert.equal(decideStage({topic:t,confidence:measured(0.85),autoEnabled:true}).stage,'learning');
+ assert.equal(decideStage({topic:t,confidence:{status:'insufficient_data',lowerBound:0,shadowSamples:0},autoEnabled:true}).stage,'learning');
 });
 test('a collapsed suggest topic goes back to shadow',()=>{
  assert.equal(decideStage({topic:topic({stage:'suggest'}),confidence:measured(0.6),autoEnabled:true}).stage,'shadow');
@@ -108,7 +108,7 @@ test('a collapsed suggest topic goes back to shadow',()=>{
 const ready=()=>({tenant:{autoEnabled:true,paused:false},topic:{status:'active',stage:'auto',neverAuto:false,threshold:0.9,floor:0.9,requiredFields:['hours_text']},
  confidence:measured(0.93),fields:{hours_text:{verified:true}},message:'ساعات کاری شما چه زمانی است؟',customer:{doNotContact:false},window:{open:true},thread:{}});
 test('canAutoAnswer allows only when every condition holds and lists every reason otherwise',()=>{
- assert.deepEqual(canAutoAnswer(ready()),{allow:true,reasons:[]});
+ assert.deepEqual(canAutoAnswer(ready()),{allow:false,reasons:['PROSPECTIVE_EVIDENCE_REQUIRED']});
  const cases=[
   [x=>{x.tenant.autoEnabled=false},'AUTO_REPLY_DISABLED'],[x=>{x.tenant.paused=true},'TENANT_PAUSED'],
   [x=>{x.topic.stage='suggest'},'TOPIC_NOT_AUTOMATIC'],[x=>{x.topic.neverAuto=true},'NEVER_AUTO_TOPIC'],[x=>{x.topic.status='proposed'},'TOPIC_NOT_ACTIVE'],
@@ -162,4 +162,10 @@ test('these modules are pure: no network, no sending, no database access',()=>{
   assert.doesNotMatch(src,/\bfetch\(|zernio|supabase|createClient|process\.env|outbox|sendMessage/i,file);
  }
  assert.equal(DEFAULTS.minSamples,30);
+});
+
+test('legacy replay cannot qualify as prospective evidence and invalid timestamps do not count',()=>{
+ const c=topicConfidence([...outs(100,'accepted'),{outcome:'accepted',at:NOW+1},{outcome:'accepted',at:'invalid'}],{now:NOW});
+ assert.equal(c.count,100);assert.equal(c.prospectiveSamples,0);
+ assert.equal(decideStage({topic:topic({stage:'suggest'}),confidence:c,autoEnabled:true,knowledgeApproved:1,requiredFieldsDefined:true}).reason,'PROSPECTIVE_EVIDENCE_REQUIRED');
 });
