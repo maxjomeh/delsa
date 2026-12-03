@@ -9,3 +9,10 @@
 
 /* v2: decorative English eyebrow removed for a calmer UI */
 .eyebrow{display:none!important}
+
+/* Phase 3: knowledge quality is a read-only advisory, not an approval action. */
+.auditPanel{border:1px solid var(--line2);border-radius:14px;padding:15px;margin:12px 0 20px;background:var(--p);display:grid;gap:10px}
+.auditPanel>strong{font-size:14px}.auditPanel>p{font-size:12px;line-height:1.9;color:var(--mute);margin:0}.auditPanel>small{font-size:10px;line-height:1.8;color:var(--mute)}
+.auditCounts{display:flex;gap:8px;flex-wrap:wrap}.auditCounts span{font-size:11px;background:var(--p2);border:1px solid var(--line2);padding:7px 10px;border-radius:10px}
+.auditIssues{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px}.auditIssues button{display:flex;flex-direction:column;align-items:flex-start;text-align:start;gap:6px;min-width:0;padding:11px;background:var(--p2);border:1px solid var(--line2);color:var(--ink2);border-radius:10px}
+.auditIssues button strong{font-size:11px;color:var(--a)}.auditIssues button span{font-size:11px;overflow-wrap:anywhere}
