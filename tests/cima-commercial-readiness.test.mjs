@@ -26,3 +26,11 @@ test('first connection, reconnect and provider errors are distinct from an activ
  assert.equal(connectionState({data,error:'503'}),'unavailable');
  assert.notEqual(connectionRecovery(401),connectionRecovery(403));
 });
+
+test('subscription cards distinguish scheduled activation, final-day access and expiry',async()=>{
+ const {subscriptionPeriod}=await import('../lib/crm/commercial-readiness.mjs');
+ assert.equal(subscriptionPeriod(plan,Date.parse(start)-1),'upcoming');
+ assert.equal(subscriptionPeriod(plan,Date.parse(end)-1),'active');
+ assert.equal(subscriptionPeriod(plan,Date.parse(end)),'expired');
+ assert.equal(subscriptionPeriod({...plan,expires_at:'invalid'},Date.parse(end)),'unavailable');
+});

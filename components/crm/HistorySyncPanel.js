@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {DatabaseZap,RefreshCw,Sparkles,CheckCircle2,AlertCircle} from 'lucide-react';
 import styles from './HistorySyncPanel.module.css';
+import {historyWorkPending,stepHistorySync} from '../../lib/crm/history-sync-client.mjs';
 
 const sum=(jobs,key)=>(jobs||[]).reduce((n,j)=>n+Number(j[key]||0),0);
 export default function HistorySyncPanel({onRefresh}){
@@ -11,57 +12,51 @@ export default function HistorySyncPanel({onRefresh}){
  const [learning,setLearning]=useState(false);
  const [result,setResult]=useState(null);
  const [error,setError]=useState('');
- const cancelled=useRef(false);
+ const operation=useRef(null);
+ const [notice,setNotice]=useState('');
  const onRefreshRef=useRef(onRefresh);onRefreshRef.current=onRefresh;
- const fetcher=useCallback(async(action)=>{
-  const response=await fetch('/api/crm/zernio/history',action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action}),cache:'no-store'}:{cache:'no-store'});
+ const fetcher=useCallback(async(action,signal)=>{
+  const response=await fetch('/api/crm/zernio/history',action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action}),cache:'no-store',signal}:{cache:'no-store',signal});
   const json=await response.json();
   if(!response.ok)throw new Error(json.error||'خطا در همگام‌سازی تاریخچه');
-  setJobs(json.jobs||[]);return json.jobs||[];
+  if(!signal.aborted)setJobs(json.jobs||[]);
+  return {jobs:json.jobs||[],idle:json.idle===true};
  },[]);
- const train=useCallback(async()=>{
-  setLearning(true);
+ useEffect(()=>{
+  const controller=new AbortController();
+  fetcher(null,controller.signal).catch(e=>{if(!controller.signal.aborted)setError(e.message);})
+   .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+  return()=>{controller.abort();operation.current?.abort();};
+ },[fetcher]);
+
+ async function train(){
+  if(operation.current)return;
+  const controller=new AbortController();operation.current=controller;
+  setLearning(true);setError('');setNotice('');
   try{
-   const r=await fetch('/api/crm/intelligence',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+   const r=await fetch('/api/crm/intelligence',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:controller.signal});
    const info=await r.json();
    if(!r.ok)throw new Error(info.error||'یادگیری انجام نشد');
-   if(!cancelled.current){setResult(info);await onRefreshRef.current?.();}
-  }catch(e){if(!cancelled.current)setError(e.message);}finally{if(!cancelled.current)setLearning(false);}
- },[]);
- const runLoop=useCallback(async(first)=>{
-  if(!first?.some(x=>x.status==='queued'||x.status==='running'||x.status==='error'))return;
-  setRunning(true);
-  let previous=0,current=first;
-  for(let count=0;count<2500&&!cancelled.current;count++){
-   if(!current.some(x=>x.status==='queued'||x.status==='running'))break;
-   try{current=await fetcher('step');}
-   catch(e){if(!cancelled.current)setError(e.message);break;}
-   if(++previous%6===0&&!cancelled.current)await onRefreshRef.current?.();
-   if(count%3===0)await new Promise(resolve=>setTimeout(resolve,250));
-  }
-  if(!cancelled.current){
-   setRunning(false);
-   await onRefreshRef.current?.();
-   if(current.length&&current.every(x=>x.status==='complete'))await train();
-  }
- },[fetcher,train]);
- useEffect(()=>{
-  cancelled.current=false;
-  (async()=>{
-   try{
-    let current=await fetcher();
-    if(!current.length)current=await fetcher('start'); // First sweep begins automatically.
-    if(!cancelled.current&&current.length&&current.every(j=>j.status==='complete'))await train();
-    else if(!cancelled.current)await runLoop(current);
-   }catch(e){if(!cancelled.current)setError(e.message);}
-   finally{if(!cancelled.current)setLoading(false);}
-  })();
-  return()=>{cancelled.current=true;};
- },[fetcher,runLoop]);
+   if(!controller.signal.aborted){setResult(info);await onRefreshRef.current?.();}
+  }catch(e){if(!controller.signal.aborted)setError(e.message);}
+  finally{operation.current=null;if(!controller.signal.aborted)setLearning(false);}
+ }
  async function restart(){
-  if(running||learning)return;
-  setError('');setResult(null);
-  try{const next=await fetcher('start');await runLoop(next);}catch(e){setError(e.message);}
+  if(operation.current||loading)return;
+  const controller=new AbortController();operation.current=controller;
+  const {signal}=controller;
+  setRunning(true);setError('');setNotice('');setResult(null);
+  try{
+   // A queued or running job can be resumed without resetting completed jobs.
+   const initial=historyWorkPending(jobs)?await fetcher(null,signal):await fetcher('start',signal);
+   const report=await stepHistorySync(initial.jobs,()=>fetcher('step',signal),{signal});
+   if(!signal.aborted){
+    if(report.state==='leased')setNotice('همگام‌سازی در جریان است. کمی بعد وضعیت را دوباره بررسی کنید.');
+    if(report.state==='paused')setNotice('بخشی از تاریخچه بررسی شد. برای ادامه دوباره دکمه را بزنید.');
+    await onRefreshRef.current?.();
+   }
+  }catch(e){if(!signal.aborted)setError(e.message);}
+  finally{operation.current=null;if(!signal.aborted)setRunning(false);}
  }
  const complete=jobs.length>0&&jobs.every(x=>x.status==='complete');
  return <div className={styles.panel}>
@@ -72,11 +67,12 @@ export default function HistorySyncPanel({onRefresh}){
   </div>
   <div className={styles.metrics}><span>گفت‌وگوهای بررسی‌شده <b>{sum(jobs,'completedConversations').toLocaleString('fa-IR')}</b></span><span>پیام‌های دریافت‌شده <b>{sum(jobs,'importedMessages').toLocaleString('fa-IR')}</b></span><span>حساب‌های اجتماعی <b>{jobs.length.toLocaleString('fa-IR')}</b></span></div>
   <div className={styles.actions}>
-   <button type="button" disabled={running||loading||learning} onClick={restart}><RefreshCw size={15}/> بازخوانی دوبارهٔ تاریخچه</button>
-   <button type="button" disabled={running||learning} onClick={()=>{setError('');train();}}><Sparkles size={15}/> یادگیری از چت‌ها</button>
+   <button type="button" disabled={running||loading||learning} onClick={restart}><RefreshCw size={15}/> {historyWorkPending(jobs)?'ادامهٔ همگام‌سازی':complete?'بازخوانی دوبارهٔ تاریخچه':'شروع همگام‌سازی تاریخچه'}</button>
+   <button type="button" disabled={running||learning} onClick={train}><Sparkles size={15}/> یادگیری از چت‌ها</button>
   </div>
   {result&&<p className={styles.result}>تحلیل {result.messagesAnalyzed.toLocaleString('fa-IR')} پیام · {result.phoneUpdates.toLocaleString('fa-IR')} شمارهٔ تأییدشده از متن · {result.newFields.toLocaleString('fa-IR')} فیلد جدید · {result.extractions.toLocaleString('fa-IR')} مقدار پیشنهادی برای بررسی</p>}
-  {error&&<p role="alert" className={styles.error}><AlertCircle size={14}/> {error==='no_social_accounts_in_profile'?'ابتدا اینستاگرام کسب‌وکار را در بخش «اتصال‌ها» وصل کنید.':error==='zernio_messages_permission_required'?'کلید Zernio باید مجوز Messages داشته باشد.':error}</p>}
+  {notice&&<p role="status">{notice}</p>}
+  {error&&<p role="alert" className={styles.error}><AlertCircle size={14}/> {error==='no_social_accounts_in_profile'?'ابتدا اینستاگرام کسب‌وکار را در بخش «اتصال‌ها» وصل کنید.':error==='social_account_reconnect_required'?'ابتدا حساب را در بخش «اتصال‌ها» دوباره متصل کنید.':error==='zernio_messages_permission_required'?'کلید Zernio باید مجوز Messages داشته باشد.':error}</p>}
   <small>پیام‌های قدیمی تا سقف قابل‌دسترسی Zernio بارگذاری می‌شوند. فیلدهای یادگرفته‌شده با شواهد پیام ساخته می‌شوند؛ اطلاعات نامطمئن در بخش «اطلاعات جدید» برای بررسی قرار می‌گیرند.</small>
  </div>;
 }
