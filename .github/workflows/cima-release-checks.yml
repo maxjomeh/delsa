@@ -205,3 +205,8 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261205_cima_confirm_followup.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/cima-confirm-followup.sql
+
+      - name: Verify CIMA subscription access boundaries
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261206_cima_subscription_read_gate.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/cima-subscription-read-gate.sql

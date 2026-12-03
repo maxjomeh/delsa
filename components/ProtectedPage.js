@@ -20,7 +20,7 @@ export async function UserDashboard({initialTab='overview'}={}) {
   if (!user) redirect(initialTab==='builder'?'/login?next=/dashboard%3Ftab%3Dbuilder':'/login');
   const { data: profile } = await supabase.from('profiles').select('full_name,phone,email,role').eq('id', user.id).maybeSingle();
   if (profile?.role === 'admin') redirect(initialTab==='builder'?'/admin?tab=sites':'/admin');
-  const [sources, rules, runs, messages, store, subscriptions, entitlement] = await Promise.all([
+  const [sources, rules, runs, messages, store, subscriptions, entitlement, crmEntitlement] = await Promise.all([
     supabase.from('apu_sources').select('*').eq('user_id', user.id).is('deleted_at', null).order('created_at', { ascending: false }),
     supabase.from('apu_rules').select('*').eq('user_id', user.id).is('deleted_at', null).order('created_at', { ascending: false }),
     supabase.from('apu_runs').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20),
@@ -28,12 +28,14 @@ export async function UserDashboard({initialTab='overview'}={}) {
     supabase.from('customer_stores').select('name,website').eq('customer_id', user.id).maybeSingle(),
     supabase.from('customer_subscriptions').select('id,product_id,plan,starts_at,expires_at,store_products(name,service_code)').eq('customer_id', user.id).order('expires_at', { ascending: false }),
     supabase.rpc('has_active_apu'),
+    supabase.rpc('has_active_crm'),
   ]);
   const loadError = [sources, rules, runs, messages, store, subscriptions].some((result) => result.error);
   return <CustomerDashboard
     userId={user.id}
     initialTab={initialTab}
     hasApu={Boolean(entitlement.data)}
+    initialCrmEntitlement={crmEntitlement.error?'unavailable':crmEntitlement.data===true?'active':'denied'}
     name={profile?.full_name || 'خوش آمدی'}
     phone={profilePhone({ phone: profile?.phone || user.phone, email: profile?.email || user.email })}
     initialSources={sources.data || []}
