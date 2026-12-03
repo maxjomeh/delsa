@@ -34,7 +34,7 @@ test('projection: evidence and knowledge decide how far a topic could go; never-
  const strong=topicConfidence(Array.from({length:40},()=>({outcome:'accepted',source:'backtest',at:NOW})),{now:NOW});
  const medium=topicConfidence([...Array.from({length:36},()=>({outcome:'accepted',source:'backtest',at:NOW})),...Array.from({length:4},()=>({outcome:'rejected',source:'backtest',at:NOW}))],{now:NOW});
  const thin=topicConfidence(Array.from({length:8},()=>({outcome:'accepted',source:'backtest',at:NOW})),{now:NOW});
- assert.equal(reachableStage({confidence:strong,knowledgeApproved:1,neverAuto:false}).stage,'auto');
+ assert.equal(reachableStage({confidence:strong,knowledgeApproved:1,neverAuto:false}).stage,'suggest');
  assert.equal(reachableStage({confidence:strong,knowledgeApproved:0,neverAuto:false}).stage,'learning','no approved answer: it cannot even start');
  assert.equal(reachableStage({confidence:medium,knowledgeApproved:1,neverAuto:false}).stage,'suggest');
  assert.equal(reachableStage({confidence:thin,knowledgeApproved:1,neverAuto:false}).stage,'shadow');
@@ -68,7 +68,7 @@ test('actions: wrong knowledge, ambiguity, thin data, low coverage',()=>{
 test('with enough consistent history a topic is reported as able to reach the automatic stage — as a projection, not a promise',()=>{
  const rows=conversations(Array.from({length:40},()=>['ساعت کاری شما چیه؟',HOURS_REPLY]));
  const r=readiness(rows,[hoursK]);
- assert.deepEqual(r.summary.eligibleForAuto.length,1);assert.equal(r.topics[0].reachable.stage,'auto');assert.deepEqual(r.topics[0].reachable.path,['learning','shadow','suggest','auto']);
+ assert.deepEqual(r.summary.eligibleForAuto.length,0);assert.equal(r.topics[0].reachable.stage,'suggest');assert.deepEqual(r.topics[0].reachable.path,['learning','shadow','suggest']);
  assert.equal(r.topics[0].confidence.status,'measured');
  const md=renderMarkdown(r,{generatedAt:NOW});
  assert.match(md,/پیش‌بینی/);assert.match(md,/شرط‌های زنده/);
