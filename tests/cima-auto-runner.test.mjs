@@ -198,7 +198,8 @@ test('every query of a run is scoped to the tenant; another tenant’s data is n
 test('dispatch classification is the same as the human send route’s and never retries',()=>{
  const dispatch=readFileSync(new URL('../lib/crm/outbox-dispatch.mjs',import.meta.url),'utf8');
  const human=readFileSync(new URL('../app/api/crm/reviews/send/route.js',import.meta.url),'utf8');
- for(const src of [dispatch,human]){
+ assert.match(human,/dispatchClaimed\(zernioRequest,claimed,id\)/);
+ for(const src of [dispatch]){
   assert.match(src,/\[400,\s*401,\s*403,\s*422,\s*429\]/);assert.match(src,/unverified_provider_acknowledgment/);
   assert.match(src,/partialFailure/);assert.match(src,/idempotencyKey/);assert.match(src,/receipt\.length\s*<=\s*255/);
  }
