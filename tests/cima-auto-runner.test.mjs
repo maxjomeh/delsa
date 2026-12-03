@@ -238,11 +238,15 @@ test('a tenant without autonomy settings can simulate without creating settings 
  assert.deepEqual(db.rows('sima_autonomy_settings'),[]);
 });
 
-test('potentially truncated evidence cannot produce a simulation or dispatch',async()=>{
- for(const mode of ['dry_run','live']){
-  const db=build(),z=zernio();
-  const rows=db.rows('sima_topic_outcomes');
-  while(rows.length<1000)rows.push({...rows[0],id:'extra-'+rows.length});
+test('evidence pagination reads beyond the first page without dispatching in simulation',async()=>{
+ const db=build({evidence:1001}),z=zernio();
+ const result=await runAutoAnswers({...run(db,{mode:'dry_run'}),request:z.request});
+ assert.equal(result.dryRun,1);assert.equal(z.calls.length,0);
+ assert.equal(db.calls.filter(c=>c.table==='sima_topic_outcomes').length,5);
+});
+test('failed evidence reads stop both simulation and live decisions',async()=>{
+ for(const mode of ['dry_run','live'])for(const table of ['sima_topic_outcomes','sima_auto_answers']){
+  const db=build({}, {refuse:{[table+'.select']:'unavailable'}}),z=zernio();
   const result=await runAutoAnswers({...run(db,{mode}),request:z.request});
   assert.equal(result.skipped,'evidence_unavailable_or_incomplete');
   assert.equal(decisions(db).length,0);assert.equal(z.calls.length,0);
