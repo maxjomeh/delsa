@@ -26,7 +26,7 @@ export function fakeDb(seed = {}, {refuse = {}, rpc = {}} = {}) {
 
   function builder(table) {
     const state = {op: 'select', filters: [], order: null, limit: null, payload: null, options: {}, returning: false, single: false};
-    const matches = r => state.filters.every(([kind, col, val]) => kind === 'eq' ? r[col] === val : val.includes(r[col]));
+    const matches = r => state.filters.every(([kind, col, val]) => kind === 'eq' ? r[col] === val : kind === 'gte' ? r[col] >= val : val.includes(r[col]));
     const run = () => {
       calls.push({table, op: state.op, payload: state.payload, filters: state.filters.map(([k, c, v]) => `${k}:${c}=${JSON.stringify(v)}`)});
       if (refuse[`${table}.${state.op}`]) return {data: null, error: {code: 'P0001', message: refuse[`${table}.${state.op}`]}};
@@ -75,6 +75,7 @@ export function fakeDb(seed = {}, {refuse = {}, rpc = {}} = {}) {
       update(payload) { state.op = 'update'; state.payload = payload; return api; },
       delete() { state.op = 'delete'; return api; },
       eq(col, val) { state.filters.push(['eq', col, val]); return api; },
+      gte(col, val) { state.filters.push(['gte', col, val]); return api; },
       in(col, val) { state.filters.push(['in', col, val]); return api; },
       order(col, {ascending = true} = {}) { state.order = {col, asc: ascending}; return api; },
       limit(n) { state.limit = n; return api; },
