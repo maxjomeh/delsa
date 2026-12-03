@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server';
 import {createClient} from '../../../../lib/supabase/server';
 import {serverDatabase} from '../../../../lib/crm/instagram';
+import {operationalHealth} from '../../../../lib/crm/operational-health.mjs';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const reply=(body,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -20,9 +21,5 @@ export async function GET(){
  const metric=i=>results[i].status==='fulfilled'&&!results[i].value.error?results[i].value.count:null;
  const providerConfigured=process.env.ZERNIO_CONNECT_ENABLED==='true'&&!!process.env.ZERNIO_API_KEY;
  const webhookConfigured=process.env.ZERNIO_ENABLE_WEBHOOK==='true'&&!!process.env.ZERNIO_WEBHOOK_SECRET;
- return reply({status:providerConfigured&&webhookConfigured?'ready':'degraded',
-  checks:{channelConnection:providerConfigured?'configured':'not_configured_in_this_deployment',
-   webhook:webhookConfigured?'configured':'not_configured_in_this_deployment',
-   storedProfiles:metric(0),queuedEvents:metric(1),humanReviews:metric(2),activeCustomerFields:metric(3)},
-  note:'This is a configuration and queue snapshot, not proof of end-to-end provider delivery.'});
+ return reply(operationalHealth({providerConfigured,webhookConfigured,metrics:{storedProfiles:metric(0),queuedEvents:metric(1),humanReviews:metric(2),activeCustomerFields:metric(3)}}));
 }
