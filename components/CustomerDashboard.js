@@ -11,7 +11,7 @@ import CustomerServiceOverview from './CustomerServiceOverview';
 import TodayBoard from './TodayBoard';
 import CrmOnboarding from './crm/CrmOnboarding';
 import useCrmConnection from './crm/useCrmConnection';
-import {crmSubscription,subscriptionPeriod} from '../lib/crm/commercial-readiness.mjs';
+import {readCrmEntitlement,crmSubscription,subscriptionPeriod} from '../lib/crm/commercial-readiness.mjs';
 import ApuWorkspace from './ApuWorkspace';
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '../lib/supabase/client';
@@ -90,8 +90,8 @@ export default function CustomerDashboard({ userId, initialTab='overview', hasAp
     let latest=0;
     async function check(){
       const request=++latest;
-      const {data,error}=await db.rpc('has_active_crm');
-      if(current&&request===latest)setCrmEntitlement(error?'unavailable':data===true?'active':'denied');
+      const entitlement=await readCrmEntitlement(db);
+      if(current&&request===latest)setCrmEntitlement(entitlement);
     }
     check();
     const timer=setInterval(check,15000);
