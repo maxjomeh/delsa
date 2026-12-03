@@ -37,6 +37,8 @@ test('endpoints gate access and NEVER dispatch AI suggestions',()=>{
  assert.match(copilot,/has_active_crm/);assert.match(copilot,/\.eq\('tenant_id',ctx\.id\)/);
  assert.match(copilot,/conversation_version!==body\.version/);assert.match(copilot,/autoSend:false/);
  assert.doesNotMatch(copilot,/sima_prepare_human_send|sima_claim_human_send|zernioRequest\(/);
+ assert.match(copilot,/if\(!matchesCurrentGrounding\(candidate,grounding\?\.decision,review\)\)candidate=null/);
+ assert.match(copilot,/prior\?\.kind==='llm_grounded'&&matchesCurrentGrounding\(prior,decision,review\)/);
  assert.match(copilot,/store:false/);assert.match(copilot,/OPENAI_API_KEY/);
  assert.match(knowledge,/has_active_crm/);assert.match(knowledge,/revision:current\.revision\+1/);
  assert.match(sql,/row level security/);assert.match(sql,/check\(confidence is null\)/);
@@ -60,4 +62,32 @@ test('private feedback captures supervised labels without training or dispatch',
  assert.match(feedbackSql,/unique\(tenant_id,candidate_id,reviewer_id\)/);
  assert.match(feedbackSql,/row level security/);
  assert.doesNotMatch(feedback,/zernioRequest\(|sima_claim_human_send/);
+});
+
+test('Persian paraphrases and keyboard variants retrieve the same approved FAQ',()=>{
+ assert.equal(decideGroundedDraft('زمان فعالیت پشتيبانی چه موقع است؟',[fa]).suggestion,fa.answer);
+ const address=source('address','آدرس شعبه ۲ کجاست؟','خیابان دوم');
+ assert.equal(decideGroundedDraft('لطفاً نشانی شعبه ٢ کجا هستش؟',[address]).suggestion,address.answer);
+});
+
+test('different numbers, conditions and directions cannot ground a draft',()=>{
+ for(const [query,faq] of [
+  ['زمان فعالیت پشتیبانی جمعه؟',fa],
+  ['آدرس شعبه ۱.۲ کجاست؟',source('decimal','آدرس شعبه ۱ ۲ کجاست؟','خیابان دوم')],
+  ['آدرس شعبه -۲ کجاست؟',source('signed','آدرس شعبه ۲ کجاست؟','خیابان دوم')],
+  ['ارسال از تبریز به تهران؟',source('direction','ارسال از تهران به تبریز؟','ارسال هفتگی')],
+  ['آدرس شعبه ۲ کجاست؟',source('title','نشانی دفتر مرکزی؟','خیابان دوم',{title:'آدرس شعبه ۲'})],
+ ]) assert.equal(decideGroundedDraft(query,[faq]).kind,'no_knowledge');
+});
+
+test('live paraphrase conflict suppresses suggestions even after several matching duplicates',()=>{
+ const rows=[fa,...['k-2','k-3','k-4'].map(id=>({...fa,id,answer:'پشتیبانی شنبه تا چهارشنبه ٩ تا ١٧ است'}))];
+ const rival=source('k-5','زمان فعالیت پشتیبانی؟','پشتیبانی شنبه تا چهارشنبه ۹ تا ۱۸ است.');
+ assert.equal(decideGroundedDraft(fa.question,rows).kind,'approved_faq');
+ assert.equal(decideGroundedDraft(fa.question,[...rows,{...rival,expires_at:'invalid'}]).kind,'approved_faq');
+ const result=decideGroundedDraft(fa.question,[...rows,rival]);
+ assert.equal(result.kind,'no_knowledge');
+ assert.equal(result.suggestion,null);
+ assert.deepEqual(result.reasonCodes,['CONFLICTING_APPROVED_KNOWLEDGE']);
+ assert.deepEqual(result.citations.map(x=>x.id),['k-1','k-5']);
 });

@@ -70,14 +70,15 @@ test('pairs a question turn with the next human reply; stale, unanswered and non
 // ---------- knowledge suggestion ----------
 test('knowledge is suggested only from consistent, non-risky replies; always a draft',()=>{
  const pair=(reply,question='ساعت کاری شما چیه؟')=>({question,reply,customerId:'x',replyAt:NOW,questionAt:NOW,interactionId:'i'});
- const same=Array.from({length:6},()=>pair(HOURS_REPLY));
+ const independent=reply=>Array.from({length:6},(_,i)=>({...pair(reply),customerId:'c'+i,interactionId:'i'+i}));
+ const same=independent(HOURS_REPLY);
  const s=suggestKnowledge(same);
  assert.equal(s.answer,HOURS_REPLY);assert.equal(s.status,'draft');assert.equal(s.support,6);assert.equal(s.containsNumbers,true);
  assert.equal(suggestKnowledge(same.slice(0,4)),null,'too few replies');
- const different=['شنبه باز هستیم','فردا تعطیلیم','با پشتیبانی تماس بگیرید','امروز زود می‌بندیم','نمی‌دونم','بستگی داره'].map(r=>pair(r));
+ const different=['شنبه باز هستیم','فردا تعطیلیم','با پشتیبانی تماس بگیرید','امروز زود می‌بندیم','نمی‌دونم','بستگی داره'].map((r,i)=>({...pair(r),customerId:'c'+i}));
  assert.equal(suggestKnowledge(different),null,'the owner answers differently every time');
- assert.equal(suggestKnowledge(Array.from({length:6},()=>pair('قیمت امروز ۵۰۰ هزار تومان است'))),null,'never bootstrap price knowledge');
- assert.equal(suggestKnowledge(Array.from({length:6},()=>pair('ارسال با پست پیشتاز انجام می‌شود'))).containsNumbers,false);
+ assert.equal(suggestKnowledge(independent('قیمت امروز ۵۰۰ هزار تومان است')),null,'never bootstrap price knowledge');
+ assert.equal(suggestKnowledge(independent('ارسال با پست پیشتاز انجام می‌شود')).containsNumbers,false);
 });
 
 // ---------- backtest ----------
@@ -154,4 +155,18 @@ test('discovery and backtest modules are pure: no network, sending or database a
   const src=read(`../lib/crm/${file}.mjs`);
   assert.doesNotMatch(src,/\bfetch\(|zernio|supabase|createClient|process\.env|outbox|sendMessage|writeFile/i,file);
  }
+});
+
+test('historical suggestions require independent customers and consistent figures',()=>{
+ const rows=Array.from({length:6},(_,i)=>({customerId:'c'+i,reply:HOURS_REPLY,question:HOURS_Q[0],replyAt:NOW+i}));
+ assert.equal(suggestKnowledge(rows).support,6);
+ assert.equal(suggestKnowledge(rows.map(x=>({...x,customerId:'same'}))),null);
+ assert.equal(suggestKnowledge(rows.map((x,i)=>i===0?{...x,reply:'ساعت کاری ما شنبه تا چهارشنبه ۹ تا ۱۸ است'}:x)),null);
+ assert.equal(suggestKnowledge(rows.map(x=>({...x,reply:'تماس با 09123456789'}))),null);
+});
+test('stale inbound turns and simultaneous replies do not create historical evidence',()=>{
+ const rows=conversations([[HOURS_Q[0],HOURS_REPLY]]);
+ const old={...rows[0],id:'old',body:'ارسال دارید؟',occurred_at:new Date(Date.parse(rows[0].occurred_at)-48*3600e3).toISOString()};
+ assert.equal(pairQuestionsWithReplies([old,...rows])[0].question,HOURS_Q[0]);
+ assert.equal(pairQuestionsWithReplies([rows[0],{...rows[1],occurred_at:rows[0].occurred_at}]).length,0);
 });

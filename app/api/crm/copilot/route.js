@@ -22,6 +22,31 @@ async function selected(db,tenant,reviewId){
  if(error)throw new Error('review_query_failed');
  return data;
 }
+async function loadGrounding(db,tenant,review){
+ const [{data:message,error:mErr},{data:customer,error:cErr},{data:entries,error:kErr}]=await Promise.all([
+  db.from('crm_interactions').select('id,customer_id,body,direction,kind').eq('tenant_id',tenant).eq('id',review.last_message_id).maybeSingle(),
+  db.from('crm_customers').select('id,do_not_contact').eq('tenant_id',tenant).eq('id',review.customer_id).maybeSingle(),
+  db.from('sima_knowledge_entries').select('id,title,question,answer,category,revision,status,expires_at')
+   .eq('tenant_id',tenant).eq('status','approved').order('updated_at',{ascending:false}).order('id').limit(501)
+ ]);
+ if(mErr||cErr||kErr||!message||!customer||message.customer_id!==review.customer_id||
+  message.direction!=='inbound'||message.kind!=='message'||entries.length>500)return null;
+ const decision=decideGroundedDraft(message.body,entries,{doNotContact:!!customer.do_not_contact});
+ return {message,entries,decision};
+}
+function matchesCurrentGrounding(candidate,decision,review){
+ return decision?.kind==='approved_faq'&&candidate.conversation_version===review.conversation_version&&
+  candidate.source_message_id===review.last_message_id&&candidate.cited_entries?.length===1&&
+  candidate.cited_entries[0].id===decision.citations[0].id&&
+  candidate.cited_entries[0].revision===decision.citations[0].revision;
+}
+function candidateMessage(candidate){
+ if(candidate.reason_codes?.includes('CONFLICTING_APPROVED_KNOWLEDGE'))
+  return 'پاسخ‌های تأییدشده برای این پرسش با هم ناسازگارند و باید بررسی شوند.';
+ if(candidate.kind==='no_knowledge')return 'دانش تأییدشدهٔ کافی ثبت نشده است.';
+ if(candidate.kind==='blocked')return 'به دلیل ریسک بالا پاسخ پیشنهادی نمایش داده نمی‌شود.';
+ return 'پاسخ پیشنهادی صرفاً برای بررسی مدیر تولید شده است.';
+}
 async function requestModel(question,approved,db,tenantId){
  const approvedSources=approved.slice(0,2).map(x=>({source_id:x.entry.id,revision:x.entry.revision,question:x.entry.question,approved_answer:x.entry.answer}));
  const userPayload=JSON.stringify({customer_question:String(question).slice(0,2000),approved_sources:approvedSources});
@@ -73,10 +98,14 @@ export async function GET(request){
  const review=await selected(db,ctx.id,caseId);
  if(!review)return respond({error:'review_not_found'},404);
  const {data,error}=await db.from('sima_response_candidates')
-  .select('id,conversation_version,kind,suggestion,cited_entries,risk_level,reason_codes,confidence,confidence_status,model_name,created_at')
+  .select('id,conversation_version,source_message_id,kind,suggestion,cited_entries,risk_level,reason_codes,confidence,confidence_status,model_name,created_at')
   .eq('tenant_id',ctx.id).eq('review_id',caseId).order('created_at',{ascending:false}).limit(1);
  if(error)return respond({error:'suggestions_unavailable'},503);
- const candidate=data?.[0]||null;
+ let candidate=data?.[0]||null;
+ if(candidate?.suggestion){
+  const grounding=await loadGrounding(db,ctx.id,review);
+  if(!matchesCurrentGrounding(candidate,grounding?.decision,review))candidate=null;
+ }
  let feedback=null;
  if(candidate){const {data:stored}=await db.from('sima_copilot_feedback').select('id,verdict,created_at')
   .eq('tenant_id',ctx.id).eq('candidate_id',candidate.id).eq('reviewer_id',ctx.id).maybeSingle();feedback=stored||null;}
@@ -96,26 +125,21 @@ export async function POST(request){
   if(!review)return respond({error:'review_not_found'},404);
   if(review.conversation_version!==body.version)return respond({error:'conversation_changed_refresh'},409);
   if(!['awaiting_human','drafting'].includes(review.state))return respond({error:'conversation_not_open'},409);
-  const [{data:message,error:mErr},{data:customer,error:cErr},{data:entries,error:kErr}]=await Promise.all([
-   db.from('crm_interactions').select('id,customer_id,body,direction,kind').eq('tenant_id',ctx.id).eq('id',review.last_message_id).maybeSingle(),
-   db.from('crm_customers').select('id,do_not_contact').eq('tenant_id',ctx.id).eq('id',review.customer_id).maybeSingle(),
-   db.from('sima_knowledge_entries').select('id,title,question,answer,category,revision,status,expires_at')
-    .eq('tenant_id',ctx.id).eq('status','approved').order('updated_at',{ascending:false}).limit(500)
-  ]);
-  if(mErr||cErr||kErr||!message||!customer||message.customer_id!==review.customer_id||
-   message.direction!=='inbound'||message.kind!=='message')return respond({error:'trusted_source_unavailable'},503);
+  const grounding=await loadGrounding(db,ctx.id,review);
+  if(!grounding)return respond({error:'trusted_source_unavailable'},503);
+  const {message,entries}=grounding;
+  let {decision}=grounding;
   // Idempotent proposals: repeated clicking cannot repeatedly spend API credit
   // for an already generated model answer to the same customer turn.
   const {data:prior,error:priorError}=await db.from('sima_response_candidates')
-   .select('id,conversation_version,kind,suggestion,cited_entries,risk_level,reason_codes,confidence_status,model_name,created_at')
+   .select('id,conversation_version,source_message_id,kind,suggestion,cited_entries,risk_level,reason_codes,confidence_status,model_name,created_at')
    .eq('tenant_id',ctx.id).eq('review_id',review.id)
    .eq('conversation_version',review.conversation_version).maybeSingle();
   if(priorError)return respond({error:'candidate_unavailable'},503);
-  if(prior?.kind==='llm_grounded')return respond({candidate:prior,autoSend:false,calibrated:false,reused:true});
-  let decision=decideGroundedDraft(message.body,entries||[],{doNotContact:!!customer.do_not_contact});
+  if(prior?.kind==='llm_grounded'&&matchesCurrentGrounding(prior,decision,review))return respond({candidate:prior,autoSend:false,calibrated:false,reused:true});
   let modelName=null;
   if(decision.kind==='approved_faq'){
-   const matched=(entries||[]).filter(x=>decision.citations.some(c=>c.id===x.id));
+   const matched=entries.filter(x=>decision.citations.some(c=>c.id===x.id));
    const model=await requestModel(message.body,matched.map(entry=>({entry})),db,ctx.id);
    if(model){decision={...decision,kind:'llm_grounded',suggestion:model.text,
     reasonCodes:['MODEL_DRAFT_UNVERIFIED','HUMAN_APPROVAL_REQUIRED','UNCALIBRATED_CONFIDENCE']};modelName=model.model;}
@@ -132,9 +156,9 @@ export async function POST(request){
    risk_level:decision.riskLevel,reason_codes:decision.reasonCodes,
    confidence:null,confidence_status:'uncalibrated',model_name:modelName
   },{onConflict:'tenant_id,review_id,conversation_version'})
-   .select('id,conversation_version,kind,suggestion,cited_entries,risk_level,reason_codes,confidence_status,model_name,created_at').single();
+   .select('id,conversation_version,source_message_id,kind,suggestion,cited_entries,risk_level,reason_codes,confidence_status,model_name,created_at').single();
   if(insertError)return respond({error:'candidate_save_failed'},503);
   return respond({candidate:saved,autoSend:false,calibrated:false,
-   message:saved.kind==='no_knowledge'?'دانش تأییدشدهٔ کافی ثبت نشده است.':saved.kind==='blocked'?'به دلیل ریسک بالا پاسخ پیشنهادی نمایش داده نمی‌شود.':'پاسخ پیشنهادی صرفاً برای بررسی مدیر تولید شده است.'});
+   message:candidateMessage(saved)});
  }catch{return respond({error:'copilot_unavailable'},503);}
 }
