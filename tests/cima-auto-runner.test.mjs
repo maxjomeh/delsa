@@ -286,3 +286,11 @@ test('failed emergency pause is reported and stops further attempts',async()=>{
  const result=await runAutoAnswers({...run(db),request:z.request});
  assert.equal(result.paused,false);assert.equal(result.skipped,'pause_persistence_failed');assert.equal(z.calls.length,3);
 });
+
+ test('large historical audit history does not exhaust current quota reads or prevent simulation',async()=>{
+ const db=build(),z=zernio();
+ for(let i=0;i<10001;i++)db.rows('sima_auto_answers').push({id:'historic'+i,tenant_id:T1,review_id:'historic-review'+i,customer_id:'c1',topic_id:'topic-hours',conversation_version:1,mode:'live',status:'sent',created_at:minutes(3000)});
+ const result=await runAutoAnswers({...run(db,{mode:'dry_run'}),request:z.request});
+ assert.equal(result.dryRun,1);assert.equal(z.calls.length,0);
+ assert.ok(db.calls.some(c=>c.table==='sima_auto_answers'&&c.filters.some(f=>f.startsWith('gte:created_at='))));
+ });
