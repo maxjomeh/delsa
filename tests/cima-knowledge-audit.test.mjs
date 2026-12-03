@@ -35,3 +35,14 @@ test('pure audit never mutates approved knowledge or includes customer messages'
  assert.equal(auditKnowledge(rows,{now}).checked,1);
  assert.equal(rows[0].status,'approved');
 });
+
+test('paraphrased questions flag only active entries with different answers',()=>{
+ const rows=[
+  entry('a','نشانی شعبه ۲ چیست؟','پلاک ۱.۲'),
+  entry('b','آدرس شعبه ٢ کجاست؟','پلاک ١.٢.'),
+  entry('c','آدرس شعبه 2 کجاست؟','پلاک ۱.۳'),
+  entry('d','آدرس شعبه ۳ کجاست؟','پلاک ۲'),
+ ];
+ const conflicts=auditKnowledge(rows,{now}).issues.filter(issue=>issue.kind==='conflict');
+ assert.deepEqual(conflicts.map(({id,related})=>[id,related]),[['a',['c']],['b',['c']],['c',['a','b']]]);
+});
