@@ -200,3 +200,8 @@ jobs:
             then raise exception 'CIMA catalog role has unsafe privileges'; end if;
           end $privileges$;
           SQL
+
+      - name: Verify owner-confirmed CRM follow-ups
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261205_cima_confirm_followup.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/cima-confirm-followup.sql
