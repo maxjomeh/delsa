@@ -248,7 +248,7 @@ test('failed evidence reads stop both simulation and live decisions',async()=>{
  for(const mode of ['dry_run','live'])for(const table of ['sima_topic_outcomes','sima_auto_answers']){
   const db=build({}, {refuse:{[table+'.select']:'unavailable'}}),z=zernio();
   const result=await runAutoAnswers({...run(db,{mode}),request:z.request});
-  assert.equal(result.skipped,'evidence_unavailable_or_incomplete');
+  assert.equal(result.skipped,mode==='live'&&table==='sima_auto_answers'?'circuit_open':'evidence_unavailable_or_incomplete');
   assert.equal(decisions(db).length,0);assert.equal(z.calls.length,0);
  }
 });
@@ -285,6 +285,8 @@ test('failed emergency pause is reported and stops further attempts',async()=>{
  const z=zernio(()=>{throw Object.assign(new Error('x'),{status:503});});
  const result=await runAutoAnswers({...run(db),request:z.request});
  assert.equal(result.paused,false);assert.equal(result.skipped,'pause_persistence_failed');assert.equal(z.calls.length,3);
+ const next=await runAutoAnswers({...run(db),request:z.request});
+ assert.equal(next.skipped,'pause_persistence_failed');assert.equal(z.calls.length,3,'subsequent run must not dispatch');
 });
 
  test('large historical audit history does not exhaust current quota reads or prevent simulation',async()=>{
@@ -301,4 +303,11 @@ test('expired review backlog cannot starve current simulation candidates',async(
  for(let i=0;i<201;i++)db.rows('sima_human_review_cases').push({...current,id:'expired-'+i,customer_id:'expired-customer-'+i,last_occurred_at:minutes(1500)});
  const result=await runAutoAnswers({...run(db,{mode:'dry_run'}),request:z.request});
  assert.equal(result.dryRun,1);assert.equal(z.calls.length,0);
+});
+
+test('non-provider decisions cannot hide three consecutive provider failures',async()=>{
+ const db=build(),z=zernio();
+ for(let i=0;i<5;i++)db.rows('sima_auto_answers').push({id:'prior-'+i,tenant_id:T1,review_id:'prior-review-'+i,mode:'live',status:i<2?'blocked':'unknown',created_at:minutes(i+1)});
+ const result=await runAutoAnswers({...run(db),request:z.request});
+ assert.equal(result.skipped,'circuit_open');assert.equal(result.paused,true);assert.equal(z.calls.length,0);
 });
