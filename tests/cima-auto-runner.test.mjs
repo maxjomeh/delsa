@@ -272,3 +272,17 @@ test('case version changing during evaluation invalidates the decision',async()=
  }});
  assert.equal(decisions(db).length,0);assert.equal(z.calls.length,0);
 });
+
+test('unavailable required fields prevent delivery',async()=>{
+ for(const table of ['crm_field_definitions','crm_information_states']){
+  const db=build({}, {refuse:{[table+'.select']:'unavailable'}}),z=zernio();
+  const result=await runAutoAnswers({...run(db),request:z.request});
+  assert.equal(result.blocked,1);assert.equal(z.calls.length,0);
+ }
+});
+test('failed emergency pause is reported and stops further attempts',async()=>{
+ const db=build({customers:4},{refuse:{'sima_autonomy_settings.update':'unavailable'}});
+ const z=zernio(()=>{throw Object.assign(new Error('x'),{status:503});});
+ const result=await runAutoAnswers({...run(db),request:z.request});
+ assert.equal(result.paused,false);assert.equal(result.skipped,'pause_persistence_failed');assert.equal(z.calls.length,3);
+});
