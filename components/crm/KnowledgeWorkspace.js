@@ -2,25 +2,28 @@
 import {useEffect,useMemo,useState} from 'react';
 import {BookOpen,Plus,CheckCircle2,RotateCcw,Save,ShieldCheck} from 'lucide-react';
 import styles from './KnowledgeWorkspace.module.css';
+import {auditKnowledge} from '../../lib/crm/knowledge-audit.mjs';
 const categories={faq:'پرسش پرتکرار',policy:'قوانین کسب‌وکار',product:'اطلاعات محصول',procedure:'روش انجام کار'};
 const blank={title:'',question:'',answer:'',category:'faq'};
-export default function KnowledgeWorkspace(){
+export default function KnowledgeWorkspace({fixtureEntries=null,readOnly=false}={}){
  const [items,setItems]=useState([]),[selected,setSelected]=useState(''),[form,setForm]=useState(blank);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[filter,setFilter]=useState('all');
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  async function load(){
+  if(Array.isArray(fixtureEntries)){setItems(fixtureEntries);setLoading(false);setError('');return;}
   try{const r=await fetch('/api/crm/knowledge',{cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error);setItems(j.entries||[]);setError('');}
   catch{setError('فهرست دانش در دسترس نیست.');}finally{setLoading(false);}
  }
  useEffect(()=>{load();},[]);
  const selectedItem=useMemo(()=>items.find(x=>x.id===selected)||null,[selected,items]);
  const visible=useMemo(()=>items.filter(x=>filter==='all'||x.status===filter),[items,filter]);
+ const audit=useMemo(()=>auditKnowledge(items),[items]);
  function choose(item){
   setSelected(item?.id||'');setForm(item?{title:item.title,question:item.question,answer:item.answer,category:item.category}:blank);
   setError('');setNotice('');
  }
  async function act(action){
-  if(busy)return;
+  if(readOnly||busy)return;
   setBusy(true);setError('');setNotice('');
   try{
    const response=await fetch('/api/crm/knowledge',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -34,9 +37,26 @@ export default function KnowledgeWorkspace(){
  return <section className={styles.root} aria-label="دانش کسب‌وکار سیما">
   <header className={styles.head}><div><span className={styles.eyebrow}><BookOpen size={16}/> CIMA KNOWLEDGE</span><h3>دانش کسب‌وکار</h3>
    <p>سؤال و پاسخ، قوانین و اطلاعات را ثبت کن. فقط محتوای تأییدشده به سیما اجازهٔ پیشنهاد پاسخ مستند می‌دهد.</p></div>
-   <button onClick={()=>choose(null)} type="button"><Plus size={16}/> دانش جدید</button>
+   {!readOnly&&<button onClick={()=>choose(null)} type="button"><Plus size={16}/> دانش جدید</button>}
   </header>
-  <div className={styles.notice}><ShieldCheck size={17}/> ذخیره‌کردن، تأییدکردن و ارسال‌کردن سه عمل مستقل‌اند. این صفحه هیچ پیامی برای مشتری ارسال نمی‌کند.</div>
+  <div className={styles.notice}><ShieldCheck size={17}/> {readOnly?'حالت تست فقط‌خواندنی با منابع ساختگی؛ هیچ اتصال به دادهٔ واقعی و هیچ عملیات ثبت یا ارسال وجود ندارد.':'ذخیره‌کردن، تأییدکردن و ارسال‌کردن سه عمل مستقل‌اند. این صفحه هیچ پیامی برای مشتری ارسال نمی‌کند.'}</div>
+  <section className={styles.auditPanel} aria-label="بررسی کیفیت دانش">
+   <strong>بررسی کیفیت منابع تأییدشده</strong>
+   <p>این هشدارها فقط برای بررسی مدیر هستند؛ هیچ منبعی خودکار تغییر نمی‌کند و هیچ پیامی ارسال نمی‌شود.</p>
+   <div className={styles.auditCounts}>
+    <span>پاسخ‌های متناقض: {audit.counts.conflict.toLocaleString('fa-IR')}</span>
+    <span>منقضی‌شده: {audit.counts.expired.toLocaleString('fa-IR')}</span>
+    <span>نزدیک انقضا: {audit.counts.expiring.toLocaleString('fa-IR')}</span>
+    <span>قدیمی و نیازمند بازبینی: {audit.counts.review_age.toLocaleString('fa-IR')}</span>
+   </div>
+   {audit.issues.length>0&&<div className={styles.auditIssues}>{audit.issues.slice(0,20).map((issue,i)=><button type="button" key={issue.kind+':'+issue.id+':'+i} onClick={()=>choose(items.find(x=>x.id===issue.id))}>
+    <strong>{issue.kind==='conflict'?'پاسخ متفاوت به یک سؤال':issue.kind==='expired'?'تاریخ اعتبار گذشته':issue.kind==='expiring'?'اعتبار در حال پایان': 'بیش از ۱۸۰ روز از تأیید گذشته'}</strong>
+    <span>{issue.title}</span>
+   </button>)}</div>}
+   {audit.issues.length>20&&<small>فقط ۲۰ مورد نخست نمایش داده شده؛ منابع بیشتری نیازمند بررسی‌اند.</small>}
+   {!loading&&!audit.issues.length&&<small>در میان منابع بارگذاری‌شده موردی برای بازبینی فوری پیدا نشد.</small>}
+   <small>بررسی بر اساس حداکثر ۲۵۰ منبع بارگذاری‌شده است؛ «قدیمی» به معنی نادرست بودن نیست.</small>
+  </section>
   {error&&<p role="alert" className={styles.error}>{error}</p>}
   {notice&&<p role="status" className={styles.success}>{notice}</p>}
   <div className={styles.layout}>
@@ -51,15 +71,15 @@ export default function KnowledgeWorkspace(){
     <div className={styles.editorHead}><div><strong>{selectedItem?'ویرایش منبع دانش':'منبع جدید'}</strong><span>{selectedItem?'نسخه '+selectedItem.revision.toLocaleString('fa-IR'):'ابتدا به‌صورت پیش‌نویس ذخیره می‌شود'}</span></div>
      {selectedItem?.status==='approved'&&<span className={styles.approved}><CheckCircle2 size={15}/> تأییدشده</span>}
     </div>
-    <label>عنوان کوتاه<input required minLength={3} maxLength={180} value={form.title} onChange={e=>setForm(v=>({...v,title:e.target.value}))} placeholder="مثلاً ساعات پشتیبانی"/></label>
-    <label>سؤال یا موضوعی که مشتری مطرح می‌کند<textarea required rows={3} maxLength={2000} value={form.question} onChange={e=>setForm(v=>({...v,question:e.target.value}))} placeholder="پشتیبانی شما چه ساعتی پاسخ می‌دهد؟"/></label>
-    <label>پاسخ دقیق و تأییدشدهٔ کسب‌وکار<textarea required rows={7} maxLength={6000} value={form.answer} onChange={e=>setForm(v=>({...v,answer:e.target.value}))} placeholder="تنها اطلاعاتی را وارد کن که برای مشتری قابل استناد است."/></label>
-    <label>دسته‌بندی<select value={form.category} onChange={e=>setForm(v=>({...v,category:e.target.value}))}>{Object.entries(categories).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
+    <label>عنوان کوتاه<input readOnly={readOnly} required minLength={3} maxLength={180} value={form.title} onChange={e=>setForm(v=>({...v,title:e.target.value}))} placeholder="مثلاً ساعات پشتیبانی"/></label>
+    <label>سؤال یا موضوعی که مشتری مطرح می‌کند<textarea readOnly={readOnly} required rows={3} maxLength={2000} value={form.question} onChange={e=>setForm(v=>({...v,question:e.target.value}))} placeholder="پشتیبانی شما چه ساعتی پاسخ می‌دهد؟"/></label>
+    <label>پاسخ دقیق و تأییدشدهٔ کسب‌وکار<textarea readOnly={readOnly} required rows={7} maxLength={6000} value={form.answer} onChange={e=>setForm(v=>({...v,answer:e.target.value}))} placeholder="تنها اطلاعاتی را وارد کن که برای مشتری قابل استناد است."/></label>
+    <label>دسته‌بندی<select disabled={readOnly} value={form.category} onChange={e=>setForm(v=>({...v,category:e.target.value}))}>{Object.entries(categories).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
     <p className={styles.hint}>قیمت روز، موجودی لحظه‌ای، تطابق فنی قطعات یا وعدهٔ مالی هنوز به تأیید انسانی نیاز دارند؛ صرفاً ثبت آن‌ها در این قسمت اجازهٔ پاسخ قطعی نمی‌دهد.</p>
-    <div className={styles.actions}><button disabled={busy||!form.title.trim()||!form.question.trim()||!form.answer.trim()} onClick={()=>act(selected?'update':'create')}><Save size={16}/>{busy?'در حال ثبت…':'ذخیره پیش‌نویس'}</button>
+    {!readOnly&&<div className={styles.actions}><button disabled={busy||!form.title.trim()||!form.question.trim()||!form.answer.trim()} onClick={()=>act(selected?'update':'create')}><Save size={16}/>{busy?'در حال ثبت…':'ذخیره پیش‌نویس'}</button>
      {selectedItem&&<><button disabled={busy||selectedItem.status==='approved'} onClick={()=>act('approve')}><CheckCircle2 size={16}/> تأیید این نسخه</button>
      <button disabled={busy||selectedItem.status==='revoked'} onClick={()=>act('revoke')}><RotateCcw size={16}/> لغو اعتبار</button></>}
-    </div>
+    </div>}
    </div>
   </div>
  </section>;
