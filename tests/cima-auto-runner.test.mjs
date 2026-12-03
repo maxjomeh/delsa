@@ -294,3 +294,11 @@ test('failed emergency pause is reported and stops further attempts',async()=>{
  assert.equal(result.dryRun,1);assert.equal(z.calls.length,0);
  assert.ok(db.calls.some(c=>c.table==='sima_auto_answers'&&c.filters.some(f=>f.startsWith('gte:created_at='))));
  });
+
+test('expired review backlog cannot starve current simulation candidates',async()=>{
+ const db=build(),z=zernio();
+ const current=db.rows('sima_human_review_cases')[0];
+ for(let i=0;i<201;i++)db.rows('sima_human_review_cases').push({...current,id:'expired-'+i,customer_id:'expired-customer-'+i,last_occurred_at:minutes(1500)});
+ const result=await runAutoAnswers({...run(db,{mode:'dry_run'}),request:z.request});
+ assert.equal(result.dryRun,1);assert.equal(z.calls.length,0);
+});
