@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {GAPGPT_BASE_URL,GAPGPT_DEFAULT_MODEL,GAPGPT_MODELS,gapgptChat} from '../lib/crm/cima-gapgpt.mjs';
+import {GAPGPT_BASE_URL,GAPGPT_DEFAULT_MODEL,GAPGPT_MODELS,gapgptChat,gapgptAvailable,gapgptFailure,verifyGapGPT} from '../lib/crm/cima-gapgpt.mjs';
+import {requestGroundedGapGPT} from '../lib/crm/cima-gapgpt-draft.mjs';
+import {seal} from '../lib/crm/instagram.js';
 const read=path=>readFileSync(path,'utf8');
 
 test('GapGPT uses fixed HTTPS host and affordable gpt-4o-mini default only',()=>{
@@ -54,8 +56,8 @@ test('secure database settings are service role only and not tenant readable',()
 
 test('CIMA only invokes model after approved KB match and never dispatches it',()=>{
  const copilot=read('app/api/crm/copilot/route.js');
- assert.match(copilot,/loadGapGPT\(db,\{includeDisabled:true\}\)/);
- assert.match(copilot,/gapgptChat\(/);
+ assert.match(copilot,/requestGroundedGapGPT\(db,ctx\.id,entry\)/);
+ assert.match(copilot,/gapgptAvailable\(db\)/);
  assert.match(copilot,/decision\.kind==='approved_faq'/);
  assert.match(copilot,/autoSend:false/);
  assert.doesNotMatch(copilot,/sima_prepare_human_send|sima_claim_human_send|zernioRequest\(/);
@@ -77,13 +79,67 @@ test('paid-model quota defaults to 20 per tenant and blocks unbounded retries',(
  assert.match(sql,/request_count<20/);
  assert.match(sql,/on conflict\(tenant_id,usage_day\) do update/);
  assert.match(sql,/grant execute on function public\.sima_claim_model_quota\(uuid\) to service_role/);
- assert.match(copilot,/sima_claim_model_quota/);
+ assert.match(read('lib/crm/cima-gapgpt-draft.mjs'),/sima_claim_model_quota/);
  assert.match(copilot,/if\(prior\|\|!context\.decision/);
 });
 
-test('explicit admin disable takes priority over legacy OpenAI environment fallback',()=>{
- const copilot=read('app/api/crm/copilot/route.js');
- assert.match(copilot,/includeDisabled:true/);
- assert.match(copilot,/gapgptSettings&&!gapgptSettings.enabled\)return null/);
- assert.match(copilot,/modelEnabled:configuredGapGPT\?configuredGapGPT.enabled/);
+test('provider and billing errors are categorized without returning upstream content',async t=>{
+ const previous=globalThis.fetch;
+ t.after(()=>{globalThis.fetch=previous;});
+ for(const [status,category] of [[401,'credentials'],[402,'billing'],[404,'model'],[429,'rate_limit'],[503,'unavailable']]){
+  globalThis.fetch=async()=>({ok:false,status,json:async()=>{throw Error('must not read provider errors');}});
+  await assert.rejects(verifyGapGPT('synthetic-not-a-secret'),error=>gapgptFailure(error)===category);
+ }
+ for(const choice of [{message:{content:'unexpected'}},{finish_reason:'length',message:{content:'OK'}}]){
+  globalThis.fetch=async()=>({ok:true,json:async()=>({choices:[choice]})});
+  await assert.rejects(verifyGapGPT('synthetic-not-a-secret'),error=>gapgptFailure(error)==='invalid_response');
+ }
+});
+
+test('prepaid guard, status failures, quota denial and ungrounded text preserve the FAQ fallback',async t=>{
+ const savedFetch=globalThis.fetch;
+ const savedFlag=process.env.GAPGPT_PREPAID_ONLY_VERIFIED;
+ const savedKey=process.env.PLATFORM_CREDENTIALS_ENCRYPTION_KEY;
+ t.after(()=>{
+  globalThis.fetch=savedFetch;
+  if(savedFlag===undefined)delete process.env.GAPGPT_PREPAID_ONLY_VERIFIED;else process.env.GAPGPT_PREPAID_ONLY_VERIFIED=savedFlag;
+  if(savedKey===undefined)delete process.env.PLATFORM_CREDENTIALS_ENCRYPTION_KEY;else process.env.PLATFORM_CREDENTIALS_ENCRYPTION_KEY=savedKey;
+ });
+ process.env.PLATFORM_CREDENTIALS_ENCRYPTION_KEY=Buffer.alloc(32,7).toString('base64');
+ const entry={question:'نشانی شعبه چیست؟',answer:'خیابان دوم، پلاک ۵'};
+ const row={model:GAPGPT_DEFAULT_MODEL,enabled:true,last_test_status:'passed',credential_ciphertext:seal('synthetic-not-a-secret')};
+ let record=row, allowed=true, calls=0, lookups=0, quota=0;
+ const db={from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>{lookups++;return {data:record};}})})}),
+  rpc:async(name,params)=>{quota++;assert.deepEqual([name,params],['sima_claim_model_quota',{p_tenant:'tenant-1'}]);return {data:allowed};}};
+ let output='سلام، خیابان دوم، پلاک ۵';
+ globalThis.fetch=async(_,options)=>{
+  calls++;
+  const payload=JSON.parse(options.body);
+  assert.deepEqual(JSON.parse(payload.messages[1].content),{question:entry.question,approved_answer:entry.answer});
+  return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:output}}]})};
+ };
+ delete process.env.GAPGPT_PREPAID_ONLY_VERIFIED;
+ assert.equal(await requestGroundedGapGPT(db,'tenant-1',entry),null);
+ assert.equal(lookups,0);
+ process.env.GAPGPT_PREPAID_ONLY_VERIFIED='true';
+ for(const invalid of [{...row,enabled:false},{...row,last_test_status:'failed'},{...row,credential_ciphertext:'corrupt'}]){
+  record=invalid;
+  assert.equal(await requestGroundedGapGPT(db,'tenant-1',entry),null);
+ }
+ assert.equal(quota,0);
+ assert.equal(await gapgptAvailable({from(){throw Error('missing settings');}}),false);
+ record=row;allowed=false;
+ assert.equal(await requestGroundedGapGPT(db,'tenant-1',entry),null);
+ assert.equal(calls,0);
+ allowed=true;
+ assert.equal((await requestGroundedGapGPT(db,'tenant-1',entry)).text,output);
+ output='خیابان دوم، پلاک ۶';
+ assert.equal(await requestGroundedGapGPT(db,'tenant-1',entry),null);
+ globalThis.fetch=async()=>{throw new DOMException('timeout','TimeoutError');};
+ assert.equal(await requestGroundedGapGPT(db,'tenant-1',entry),null);
+});
+
+test('business knowledge learning stays based on recorded human evidence',()=>{
+ const source=read('lib/crm/copilot-learning.mjs')+read('lib/crm/copilot-learning-store.mjs');
+ assert.doesNotMatch(source,/gapgptChat|requestGroundedGapGPT|api\.openai\.com/);
 });

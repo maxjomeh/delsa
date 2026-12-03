@@ -37,7 +37,7 @@ test('endpoints gate access and NEVER dispatch AI suggestions',()=>{
  assert.match(copilot,/has_active_crm/);assert.match(copilot,/readReview\(db,ctx\.id,caseId\)/);
  assert.match(copilot,/conversation_version!==body\.version/);assert.match(copilot,/autoSend:false/);
  assert.doesNotMatch(copilot,/sima_prepare_human_send|sima_claim_human_send|zernioRequest\(/);
- assert.match(copilot,/store:false/);assert.match(copilot,/OPENAI_API_KEY/);
+ assert.match(copilot,/requestGroundedGapGPT/);assert.doesNotMatch(copilot,/OPENAI_API_KEY|api\.openai\.com/);
  assert.match(knowledge,/has_active_crm/);assert.match(knowledge,/revision:current\.revision\+1/);
  assert.match(sql,/row level security/);assert.match(sql,/check\(confidence is null\)/);
  assert.match(sql,/sima_knowledge_revisions/);
