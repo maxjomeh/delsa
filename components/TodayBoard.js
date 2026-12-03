@@ -25,7 +25,7 @@ const rows=p=>p.then(r=>({ok:!r.error,data:r.data||[]})).catch(()=>({ok:false,da
 
 async function fetchBoard(db,userId){
   const [customers,interactions,leads,orders,tasks]=await Promise.all([
-    rows(db.from('crm_customers').select('id,name,phone,instagram,city,status,tags').eq('tenant_id',userId).order('created_at',{ascending:false}).range(0,2999)),
+    rows(db.from('crm_customers').select('id,name,phone,instagram,city,status,tags,do_not_contact').eq('tenant_id',userId).order('created_at',{ascending:false}).range(0,2999)),
     rows(db.from('crm_interactions').select('*').eq('tenant_id',userId).order('created_at',{ascending:false}).range(0,499)),
     rows(db.from('crm_leads').select('id,customer_id,title,stage,amount,created_at').eq('tenant_id',userId).order('created_at',{ascending:false}).limit(200)),
     rows(db.from('crm_orders').select('id,customer_id,reference,amount,status,created_at').eq('tenant_id',userId).order('created_at',{ascending:false}).limit(200)),
@@ -54,8 +54,8 @@ export default function TodayBoard({db,userId,name,onOpen}){
 
   async function complete(task){
     setBusyTask(task.id);setNotice('');
-    const result=await db.from('crm_tasks').update({status:'completed',result:'انجام شد (از صفحه‌ی امروز)'}).eq('id',task.id).eq('tenant_id',userId);
-    if(result.error)setNotice('ثبت انجام‌شدن ممکن نشد. دوباره تلاش کنید.');
+    const result=await db.from('crm_tasks').update({status:'completed',result:'انجام شد (از صفحه‌ی امروز)'}).eq('id',task.id).eq('tenant_id',userId).eq('status','scheduled').select('id').maybeSingle();
+    if(result.error||!result.data)setNotice('ثبت انجام‌شدن ممکن نشد. دوباره تلاش کنید.');
     else setBoard(b=>b&&{...b,tasks:{...b.tasks,data:b.tasks.data.filter(t=>t.id!==task.id)}});
     setBusyTask('');
   }
@@ -81,8 +81,8 @@ export default function TodayBoard({db,userId,name,onOpen}){
     <div className={styles.columns}>
       <section className={styles.card} aria-labelledby="today-waiting">
         <div className={styles.cardHead}><h2 id="today-waiting">منتظر پاسخ شماست</h2>{waiting.length>0&&<button type="button" onClick={()=>onOpen('reviews')}>همه <ChevronLeft size={16} aria-hidden="true"/></button>}</div>
-        {waiting.length===0?<p className={styles.empty}>همه‌ی پیام‌ها پاسخ داده شده‌اند. 👌</p>:<ul className={styles.list}>{waiting.slice(0,6).map(c=><li key={c.id}>
-          <button type="button" className={styles.row} onClick={()=>onOpen('reviews')}>
+        {waiting.length===0?<p className={styles.empty}>{board.failed?'وضعیت همهٔ پیام‌ها در دسترس نیست.':board.interactions.data.length?'پیام منتظر پاسخی در تعاملات اخیر دیده نشد.':'هنوز پیامی در تعاملات اخیر ثبت نشده است.'}</p>:<ul className={styles.list}>{waiting.slice(0,6).map(c=><li key={c.id}>
+          <button type="button" className={styles.row} onClick={()=>onOpen('reviews',c.id)}>
             <span className={styles.avatar} aria-hidden="true">{label(c.customer).trim()[0]}</span>
             <span className={styles.body}><strong>{label(c.customer)}</strong><small>{c.last.body||'پیام بدون متن'}</small></span>
             <span className={styles.meta}>{ago(c.last.occurred_at||c.last.created_at)}</span>

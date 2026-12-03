@@ -19,12 +19,13 @@ test('waiting = customers whose latest recorded interaction is inbound, newest f
 
 test('follow-ups: due today or overdue only, scheduled only, Tehran calendar day',()=>{
  const s=summarizeToday({customers,tasks:[
-  {id:'t1',status:'scheduled',due_at:iso(-30)},      // yesterday: overdue
-  {id:'t2',status:'scheduled',due_at:iso(2)},        // later today
-  {id:'t3',status:'scheduled',due_at:iso(30)},       // tomorrow: not due
-  {id:'t4',status:'completed',due_at:iso(-30)},      // done
-  {id:'t5',status:'scheduled',due_at:'not-a-date'},  // malformed must not crash or count
-  {id:'t6',status:'cancelled',due_at:iso(-1)}
+  {id:'t1',customer_id:'a',status:'scheduled',due_at:iso(-30)},      // yesterday: overdue
+  {id:'t2',customer_id:'a',status:'scheduled',due_at:iso(2)},        // later today
+  {id:'t3',customer_id:'a',status:'scheduled',due_at:iso(30)},       // tomorrow: not due
+  {id:'t4',customer_id:'a',status:'completed',due_at:iso(-30)},      // done
+  {id:'t5',customer_id:'a',status:'scheduled',due_at:'not-a-date'},  // malformed must not crash or count
+  {id:'t6',customer_id:'a',status:'cancelled',due_at:iso(-1)},
+  {id:'unknown',customer_id:'missing',status:'scheduled',due_at:iso(-1)}
  ]},NOW);
  assert.deepEqual(s.due.map(t=>t.id).sort(),['t1','t2']);
  assert.deepEqual(s.overdue.map(t=>t.id),['t1']);
@@ -78,4 +79,10 @@ test('overdue is an array: the UI must use its length (an empty array is truthy)
  assert.match(src,/overdue\.length\?styles\.hot/);
  assert.match(src,/overdue\.length\?`/);
  assert.doesNotMatch(src,/\boverdue\?/);
+});
+
+test('daily CRM does not surface due follow-ups for opted-out or archived customers',()=>{
+ const tasks=customers.map(customer=>({customer_id:customer.id,id:customer.id,status:'scheduled',due_at:iso(-1)}));
+ const records=[customers[0],{...customers[1],do_not_contact:true},{...customers[2],status:'closed'}];
+ assert.deepEqual(summarizeToday({customers:records,tasks},NOW).due.map(t=>t.id),['a']);
 });

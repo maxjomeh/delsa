@@ -86,6 +86,6 @@ test('customer connects Instagram in one click without supplying a profile or pr
  assert.match(route,/sima_section=connections/);
  assert.match(screen,/action:'connect',platform:'instagram'/);
  assert.doesNotMatch(screen,/action:'prepare'/);
- assert.match(workspace,/section==='connections'&&<ZernioConnection\/>/);
+ assert.match(workspace,/section==='connections'&&<ZernioConnection connection=\{connection\}/);
  assert.doesNotMatch(workspace,/<InstagramConnection\/>/);
 });

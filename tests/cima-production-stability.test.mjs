@@ -52,7 +52,8 @@ test('send diagnostics show block reasons but do not send a message during healt
  assert.match(ui,/مهلت پاسخ عادی اینستاگرام تمام شده/);
  assert.match(health,/auth\.auth\.getUser\(\)/);
  assert.match(health,/has_active_crm/);
- assert.match(health,/not_configured_in_this_deployment/);
+ assert.match(health,/operationalHealth\(/);
+ assert.match(src('lib/crm/operational-health.mjs'),/not_configured_in_this_deployment/);
  assert.doesNotMatch(health,/zernioRequest\(|sima_prepare_human_send|sima_claim_human_send/);
 });
 
