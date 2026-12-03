@@ -8,7 +8,7 @@ import {topicProfile} from './helpers/auto-fixture.mjs';
 
 const t=topicProfile();
 const topic=(extra={})=>({id:'topic-hours',key:t.key,label:'ساعت کاری',status:'active',stage:'auto',neverAuto:false,floor:0.9,threshold:0.9,profile:t.profile,requiredFields:['opening_hours'],...extra});
-const measured=lb=>({status:'measured',lowerBound:lb,confidence:lb,shadowSamples:40,effectiveN:40});
+const measured=lb=>({status:'measured',lowerBound:lb,confidence:lb,shadowSamples:40,effectiveN:40,prospectiveSamples:40});
 const entry=(extra={})=>({id:'k1',title:'ساعت کاری',question:'ساعت کاری شما چیه',answer:HOURS_REPLY,status:'approved',revision:3,...extra});
 const ready=(over={})=>({mode:'live',tenant:{autoEnabled:true,paused:false,hourlyCap:20,customerDailyCap:3},topic:topic(),confidence:measured(0.93),
  fields:{opening_hours:{verified:true}},turnText:'ساعت کاری شما چیه؟',customer:{doNotContact:false},window:{open:true},thread:{},knowledge:[entry()],counts:{tenantLastHour:0,customerLast24h:0},...over});
