@@ -7,7 +7,7 @@ insert into public.crm_customers(id,tenant_id,name) select customer,tenant,'آز
 insert into public.crm_interactions(id,tenant_id,customer_id,channel,direction,kind,body,occurred_at)
  select message,tenant,customer,'instagram','inbound','message','نشانی شعبه کجاست؟',now() from fixture;
 insert into public.sima_human_review_cases(id,tenant_id,customer_id,account_id,channel,last_message_id,last_occurred_at,state)
- select f.review,f.tenant,f.customer,'demo-account','instagram',f.message,i.occurred_at,'awaiting_human'
+ select f.review,f.tenant,f.customer,'aaaaaaaaaaaaaaaaaaaaaaaa','instagram',f.message,i.occurred_at,'awaiting_human'
  from fixture f join public.crm_interactions i on i.id=f.message;
 insert into public.sima_response_candidates(id,tenant_id,review_id,customer_id,conversation_version,source_message_id,kind,risk_level)
  select candidate,tenant,review,customer,1,message,'no_knowledge','medium' from fixture;
