@@ -30,9 +30,11 @@ function readinessText(topic){
     case 'READY_FOR_SHADOW':return 'آماده‌ی ورود به مرحله‌ی سایه است؛ «اجرای بازپخش» را بزنید.';
     case 'COLLECTING_SHADOW_EVIDENCE':return `شواهد کافی نیست (${num(Math.min(MIN_SAMPLES,Math.floor(c?.effectiveN||0)))} از ${num(MIN_SAMPLES)} نمونه)؛ «اجرای بازپخش» را بزنید یا پاسخ‌های بیشتری جمع شود.`;
     case 'SHADOW_EVIDENCE_SUFFICIENT':return 'شواهد کافی است؛ به «پیشنهاد به انسان» می‌رود.';
-    case 'AUTO_REPLY_DISABLED':return 'برای خودکارشدن، کلید «پاسخ خودکار» را بالای صفحه روشن کنید.';
+    case 'AUTO_REPLY_DISABLED':return 'ارسال خودکار خاموش است؛ برای جمع‌آوری شواهد نیازی به روشن‌کردن آن نیست.';
+    case 'PROSPECTIVE_EVIDENCE_REQUIRED':return 'بازپخش کافی نیست؛ پاسخ‌های آزمایشی باید با پاسخ‌های واقعی انسان مقایسه شوند.';
+    case 'PROSPECTIVE_REVIEW_READY_FOR_VALIDATION':return 'بازبینی انسانی کافی است؛ اعتبارسنجی ارسال هنوز لازم است.';
     case 'BELOW_AUTO_THRESHOLD':return `اعتماد‌به‌نفس ${c?.status==='measured'?pct(c.confidence):'هنوز نامشخص'} به آستانه‌ی ${pct(th)} نرسیده است.`;
-    case 'CONFIDENCE_AT_THRESHOLD':return 'به آستانه رسیده است؛ در اجرای بعدی خودکار می‌شود.';
+    case 'CONFIDENCE_AT_THRESHOLD':return 'به آستانه رسیده است؛ ارسال خودکار هنوز نیازمند اعتبارسنجی است.';
     case 'CONFIDENCE_HOLDS':return 'خودکار و پایدار است.';
     case 'CONFIDENCE_BELOW_THRESHOLD':case 'CONFIDENCE_COLLAPSED':case 'REPEATED_WRONG_AUTOMATIC_ANSWERS':
       return 'اعتماد‌به‌نفس کم شده است؛ در ارزیابی بعدی از مرحله‌ی فعلی پایین‌تر می‌آید.';
@@ -79,6 +81,7 @@ function TopicCard({topic,fields,busy,onAct,onFields}){
     {topic.origin==='discovered'&&topic.keywords?.length>0&&<p className={styles.hint}>کلیدواژه‌ها: {topic.keywords.slice(0,4).join('، ')}</p>}
     {topic.examples?.length>0&&<details><summary>نمونه سؤال‌ها</summary><ul>{topic.examples.slice(0,3).map((e,i)=><li key={i}>«{e}»</li>)}</ul></details>}
     <Meter confidence={topic.confidence} threshold={Number(topic.confidence_threshold)}/>
+    {!topic.never_auto&&topic.status==='active'&&<section aria-label="شواهد اعتبارسنجی" className={styles.fields}><strong>شواهد مستقل اعتبارسنجی</strong><p className={styles.hint}>بازبینی انسانی: {num(topic.confidence?.reviewEvidence?.samples)} مشتری؛ {topic.confidence?.reviewEvidence?.samples?pct(topic.confidence.reviewEvidence.lowerBound):'هنوز نامشخص'}</p><p className={styles.hint}>مقایسه آزمایشی با ارسال انسانی: {num(topic.confidence?.deliveryEvidence?.samples)} مشتری؛ {topic.confidence?.deliveryEvidence?.samples?pct(topic.confidence.deliveryEvidence.lowerBound):'هنوز نامشخص'}</p><p className={styles.hint}>این شواهد مجوز ارسال خودکار نیستند و رضایت مشتری را ثابت نمی‌کنند.</p></section>}
     {topic.never_auto
       ?<p className={styles.hint}>این موضوع شامل پرسش‌هایی است که همیشه باید انسان پاسخ بدهد؛ سیما فقط می‌تواند پیش‌نویس پیشنهاد کند.</p>
       :<>
