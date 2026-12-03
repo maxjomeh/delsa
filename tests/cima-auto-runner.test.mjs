@@ -252,3 +252,23 @@ test('failed evidence reads stop both simulation and live decisions',async()=>{
   assert.equal(decisions(db).length,0);assert.equal(z.calls.length,0);
  }
 });
+
+test('stale anchors and ambiguous message timestamps cannot create decisions',async()=>{
+ for(const mode of ['dry_run','live']){
+  for(const kind of ['newer','tie','wrong_anchor']){
+   const db=build(),z=zernio(),m=db.rows('crm_interactions')[0];
+   if(kind==='wrong_anchor')db.rows('sima_human_review_cases')[0].last_message_id='wrong';
+   else db.rows('crm_interactions').push({...m,id:'new',occurred_at:kind==='tie'?m.occurred_at:minutes(1)});
+   await runAutoAnswers({...run(db,{mode}),request:z.request});
+   assert.equal(decisions(db).length,0,kind);assert.equal(z.calls.length,0);
+  }
+ }
+});
+test('case version changing during evaluation invalidates the decision',async()=>{
+ const db=build(),z=zernio();
+ await runAutoAnswers({...run(db,{mode:'dry_run'}),request:z.request,measureConfidence:(rows,opts)=>{
+  db.rows('sima_human_review_cases')[0].conversation_version++;
+  return topicConfidence(rows,opts);
+ }});
+ assert.equal(decisions(db).length,0);assert.equal(z.calls.length,0);
+});
