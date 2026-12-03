@@ -30,7 +30,7 @@ export async function GET(request){
  if(error)return json({error:'outbox_unavailable'},503);
  const {data:customer,error:customerError}=await db.from('crm_customers').select('do_not_contact')
   .eq('tenant_id',ctx.id).eq('id',caseRow.customer_id).maybeSingle();
- if(customerError)return json({error:'outbox_unavailable'},503);
+ if(customerError||!customer)return json({error:'outbox_unavailable'},503);
  const reasons=[];
  const occurred=Date.parse(caseRow.last_occurred_at||'');
  const age=Date.now()-occurred;

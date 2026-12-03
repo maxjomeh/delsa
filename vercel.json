@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "feat/cima-gapgpt-zero-spend": false
+      "feat/cima-gapgpt-zero-spend": false,
+      "feat/cima-commercial-acceptance-followup": false
     }
   }
 }

@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {connectionRecovery,connectionState} from '../../lib/crm/commercial-readiness.mjs';
 import styles from './SimaWorkspace.module.css';
 
-export default function ZernioConnection({connection,onAccount,onSupport,allowConnect=true}){
+export default function ZernioConnection({connection,onAccount,onSupport,onInbox,allowConnect=true}){
  const {data,loading,error,reload}=connection;
  const running=useRef(false);
  const [busy,setBusy]=useState(false);
@@ -54,6 +54,7 @@ export default function ZernioConnection({connection,onAccount,onSupport,allowCo
   <div className={styles.actions}>
    {canConnect&&allowConnect&&<button type="button" onClick={connectInstagram} disabled={busy||loading}>{busy?'در حال انتقال…':state==='reconnect'?'اتصال دوباره به اینستاگرام':'اتصال اینستاگرام'}</button>}
    <button type="button" disabled={busy||loading} onClick={()=>{setConnectError('');reload();}}>به‌روزرسانی وضعیت</button>
+   {state==='connected'&&onInbox&&<button type="button" onClick={onInbox}>باز کردن صندوق مکالمات</button>}
    {state==='restricted'&&<button type="button" onClick={onAccount}>مشاهدهٔ اشتراک‌ها</button>}
    {['unavailable','disabled'].includes(state)&&<button type="button" onClick={onSupport}>پشتیبانی دلسا</button>}
   </div>

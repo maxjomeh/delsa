@@ -1,7 +1,7 @@
 import {NextResponse} from 'next/server';
 import {createClient} from '../../../../../lib/supabase/server';
 import {serverDatabase} from '../../../../../lib/crm/instagram';
-import {zernioRequest,profileIdValid} from '../../../../../lib/crm/zernio.mjs';
+import {zernioRequest,profileIdValid,publicAccount} from '../../../../../lib/crm/zernio.mjs';
 import {nextHistoryPage,safeJob} from '../../../../../lib/crm/zernio-history.mjs';
 
 export const runtime='nodejs';
@@ -43,19 +43,20 @@ export async function POST(request){
   if(!profileId||!profileIdValid(profileId))return json({error:'connect_social_account_first'},409);
   if(body.action==='start'){
    const api=await zernioRequest('GET','/v1/accounts',{query:{profileId}});
-   const accounts=(Array.isArray(api.accounts)?api.accounts:[])
-    .filter(a=>a.platform==='instagram'||a.platform==='facebook')
-    .filter(a=>(a.profileId?._id||a.profileId)===profileId)
-    .map(a=>a._id||a.accountId).filter(v=>typeof v==='string'&&/^[a-f0-9]{24}$/i.test(v));
-   if(!accounts.length)return json({error:'no_social_accounts_in_profile'},409);
-   for(const accountId of [...new Set(accounts)]){
-    const {data:existing}=await db.from('crm_zernio_history_jobs').select('status').eq('tenant_id',ctx.tenant).eq('account_id',accountId).maybeSingle();
+   if(!Array.isArray(api.accounts))return json({error:'history_unavailable'},503);
+   const accounts=api.accounts.map(account=>publicAccount(account,profileId))
+    .filter(account=>account&&['instagram','facebook'].includes(account.platform));
+   const connected=accounts.filter(account=>account.connected).map(account=>account.id);
+   if(!connected.length)return json({error:accounts.length?'social_account_reconnect_required':'no_social_accounts_in_profile'},409);
+   for(const accountId of [...new Set(connected)]){
+    const {data:existing,error:lookupError}=await db.from('crm_zernio_history_jobs').select('status').eq('tenant_id',ctx.tenant).eq('account_id',accountId).maybeSingle();
+    if(lookupError)throw lookupError;
     if(!existing){
      const {error}=await db.from('crm_zernio_history_jobs').insert({tenant_id:ctx.tenant,profile_id:profileId,account_id:accountId});
      if(error&&error.code!=='23505')throw error;
     }else if(existing.status==='complete'||existing.status==='error'){
      // Re-sweep: pre-connect replay may complete after the first scan.
-     const {error}=await db.from('crm_zernio_history_jobs').update({status:'queued',conversation_cursor:null,conversation_queue:[],queue_index:0,current_conversation:null,current_participant:{},message_cursor:null,next_conversation_cursor:null,completed_conversations:0,imported_messages:0,errors:0,last_error_code:null,completed_at:null,lease_until:null}).eq('tenant_id',ctx.tenant).eq('account_id',accountId);
+     const {error}=await db.from('crm_zernio_history_jobs').update({status:'queued',conversation_cursor:null,conversation_queue:[],queue_index:0,current_conversation:null,current_participant:{},message_cursor:null,next_conversation_cursor:null,completed_conversations:0,imported_messages:0,errors:0,last_error_code:null,completed_at:null,lease_until:null,lease_token:null}).eq('tenant_id',ctx.tenant).eq('account_id',accountId).eq('status',existing.status);
      if(error)throw error;
     }
    }
