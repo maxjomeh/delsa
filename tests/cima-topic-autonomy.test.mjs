@@ -169,3 +169,8 @@ test('legacy replay cannot qualify as prospective evidence and invalid timestamp
  assert.equal(c.count,100);assert.equal(c.prospectiveSamples,0);
  assert.equal(decideStage({topic:topic({stage:'suggest'}),confidence:c,autoEnabled:true,knowledgeApproved:1,requiredFieldsDefined:true}).reason,'PROSPECTIVE_EVIDENCE_REQUIRED');
 });
+
+test('legacy shadow and replay of the same interaction count only once',()=>{
+ const c=topicConfidence([{source:'shadow',outcome:'accepted',at:NOW,interactionId:'a'},{source:'backtest',outcome:'rejected',at:NOW,interactionId:'a'},{source:'backtest',outcome:'accepted',at:NOW,interactionId:'b'}],{now:NOW});
+ assert.equal(c.count,2);assert.equal(c.rate,0.5);assert.equal(c.prospectiveSamples,0);
+});
