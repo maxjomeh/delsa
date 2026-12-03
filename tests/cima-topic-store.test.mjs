@@ -116,15 +116,15 @@ test('replay only collects evidence for ACTIVE topics, never for proposed ones; 
  assert.equal(r.persisted,0,'second run records nothing new');assert.equal(db.rows('sima_topic_outcomes').length,count);
 });
 
-test('after activation, new replies count as real-time shadow evidence',async()=>{
+test('replayed replies after activation remain historical evidence',async()=>{
  const db=fakeDb(seed());
  await discover(db,T1);
  const t=hoursTopic(db);
  t.status='active';t.activated_at=new Date(NOW-55*3600e3).toISOString();   // activated 55 h before NOW
  await replay(db,T1,{now:NOW});
  const sources=new Set(db.rows('sima_topic_outcomes').map(o=>o.source));
- assert.ok(sources.has('shadow')&&sources.has('backtest'),[...sources].join());
- for(const o of db.rows('sima_topic_outcomes'))assert.equal(o.source,Date.parse(o.created_at)<Date.parse(t.activated_at)?'backtest':'shadow');
+ assert.deepEqual([...sources],['backtest']);
+ for(const o of db.rows('sima_topic_outcomes'))assert.equal(o.source,'backtest');
 });
 
 test('evaluation walks a topic learning -> shadow -> suggest only with knowledge, required fields and measured evidence; auto needs the tenant switch',async()=>{
@@ -146,11 +146,11 @@ test('evaluation walks a topic learning -> shadow -> suggest only with knowledge
  db.rows('sima_autonomy_settings').push({tenant_id:T1,auto_enabled:true,default_floor:0.9,paused_at:null});
  r=await replay(db,T1,{now:NOW});
  assert.equal(r.evaluations[0].stage,'auto');
- assert.equal(db.rows('sima_topic_transitions').at(-1).reason,'CONFIDENCE_AT_THRESHOLD');
+ assert.equal(r.evaluations[0].steps.at(-1).reason,'PROSPECTIVE_EVIDENCE_REQUIRED');
  // pausing demotes on the next evaluation too (the database trigger does it instantly; this covers the app path)
  db.rows('sima_autonomy_settings')[0].paused_at=new Date().toISOString();
  r=await replay(db,T1,{now:NOW});
- assert.equal(r.evaluations[0].stage,'suggest');assert.equal(db.rows('sima_topic_transitions').at(-1).reason,'AUTO_REPLY_DISABLED');
+ assert.equal(r.evaluations[0].stage,'suggest');assert.equal(r.evaluations[0].steps.at(-1).reason,'AUTO_REPLY_DISABLED');
 });
 
 test('a never-auto topic never goes past suggest, whatever the evidence',()=>{
@@ -225,7 +225,7 @@ test('readiness says WHY a topic has not advanced, in the order a person can fix
  const before=JSON.stringify(db.rows('sima_topics'));
  await replay(db,T1,{now:NOW});                       // moves it learning -> shadow -> suggest
  t=await read();assert.equal(t.stage,'suggest');assert.equal(t.readiness.reason,'AUTO_REPLY_DISABLED');
- t=await read({autoEnabled:true});assert.equal(t.readiness.reason,'CONFIDENCE_AT_THRESHOLD');assert.equal(t.readiness.nextStage,'auto');
+ t=await read({autoEnabled:true});assert.equal(t.readiness.reason,'PROSPECTIVE_EVIDENCE_REQUIRED');assert.equal(t.readiness.nextStage,'suggest');
  const mid=JSON.stringify(db.rows('sima_topics'));
  await read({autoEnabled:true});await read();
  assert.equal(JSON.stringify(db.rows('sima_topics')),mid,'describing never writes');
