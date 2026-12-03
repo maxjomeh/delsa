@@ -67,3 +67,10 @@ test('delivery and database access stay outside Copilot learning, with tenant pr
  assert.equal([...store.matchAll(/db\.from\(/g)].length,[...store.matchAll(/\.eq\('tenant_id',tenant\)/g)].length);
  assert.doesNotMatch(store,/\.insert\(|\.update\(|\.rpc\(/);
 });
+
+test('workspace drops delayed Copilot responses when a different customer is selected',()=>{
+ const ui=readFileSync('components/crm/HumanReviewWorkspace.js','utf8');
+ assert.match(ui,/loadedCaseId===selected\.id/);
+ assert.equal([...ui.matchAll(/if\(activeCase\.current!==selected\.id\)return/g)].length,2);
+ assert.match(ui,/canSend=sendEligibility\?\.canRequestSend!==false&&loaded/);
+});
