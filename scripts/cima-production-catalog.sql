@@ -22,6 +22,7 @@ begin
     ('crm_zernio_events', 'payload'),
     ('sima_human_review_cases', 'conversation_version'),
     ('sima_knowledge_entries', 'revision'),
+    ('sima_copilot_feedback', 'learning_question'),
     ('sima_topics', 'activated_at'),
     ('sima_topic_outcomes', 'interaction_id'),
     ('sima_autonomy_settings', 'auto_enabled'),
@@ -44,6 +45,14 @@ begin
 
   if missing is not null then
     raise exception 'Missing or unreadable CIMA prerequisites: %', missing;
+  end if;
+  if not exists (
+    select 1 from pg_catalog.pg_constraint
+    where conrelid = 'public.sima_copilot_feedback'::regclass
+      and conname = 'sima_copilot_feedback_learning_check' and convalidated
+  ) or has_table_privilege('anon','public.sima_copilot_feedback','SELECT,INSERT,UPDATE,DELETE')
+    or has_table_privilege('authenticated','public.sima_copilot_feedback','SELECT,INSERT,UPDATE,DELETE') then
+    raise exception 'Phase 4 feedback schema or permissions are invalid';
   end if;
   if not public.cima_release_auto_off() then
     raise exception 'Tenant automatic replies must be off';

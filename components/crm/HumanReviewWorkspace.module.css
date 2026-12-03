@@ -24,3 +24,5 @@
 .feedback{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-top:1px solid var(--border);padding-top:9px}.feedback small{font-size:10px;flex-basis:100%;color:var(--sub);line-height:1.7}.feedback button{border:1px solid var(--border);background:var(--panelBg);border-radius:8px;color:var(--inkColor);padding:7px 8px;font-size:10px}.feedback button:disabled{opacity:.5}
 /* v2: decorative English eyebrow removed for a calmer UI */
 .eyebrow{display:none!important}
+.feedback label{display:grid;gap:4px;flex:1 0 100%;min-width:0}
+.feedback textarea{width:100%;resize:vertical;min-width:0;background:var(--panelBg);color:var(--inkColor);border:1px solid var(--border);border-radius:8px;padding:8px;font:inherit}

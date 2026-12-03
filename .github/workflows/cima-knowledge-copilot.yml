@@ -7,6 +7,9 @@ on:
       - 'app/api/crm/knowledge/**'
       - 'app/api/crm/copilot/**'
       - 'lib/crm/cima-grounding.mjs'
+      - 'lib/crm/copilot-*.mjs'
+      - 'tests/cima-copilot-learning.test.mjs'
+      - 'components/crm/Copilot*.js'
       - 'components/crm/KnowledgeWorkspace*'
       - 'lib/crm/knowledge-audit.mjs'
       - 'tests/cima-knowledge-audit.test.mjs'
@@ -25,6 +28,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
       - run: node --test tests/cima-knowledge-copilot.test.mjs
+      - run: node --test tests/cima-copilot-learning.test.mjs
       - run: node --test tests/cima-knowledge-audit.test.mjs
       - run: node --test tests/cima-human-send.test.mjs
       - run: node --test tests/cima-human-review-foundation.test.mjs

@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import {BookOpen,Plus,CheckCircle2,RotateCcw,Save,ShieldCheck} from 'lucide-react';
+import CopilotLearningPanel from './CopilotLearningPanel';
 import styles from './KnowledgeWorkspace.module.css';
 import {auditKnowledge} from '../../lib/crm/knowledge-audit.mjs';
 const categories={faq:'پرسش پرتکرار',policy:'قوانین کسب‌وکار',product:'اطلاعات محصول',procedure:'روش انجام کار'};
@@ -9,14 +10,24 @@ export default function KnowledgeWorkspace({fixtureEntries=null,readOnly=false}=
  const [items,setItems]=useState([]),[selected,setSelected]=useState(''),[form,setForm]=useState(blank);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[filter,setFilter]=useState('all');
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [learning,setLearning]=useState(null),[learningError,setLearningError]=useState(false);
+ async function loadLearning(){
+  if(readOnly)return;
+  try{
+   const r=await fetch('/api/crm/knowledge?view=copilot-learning',{cache:'no-store'});
+   if(!r.ok)throw Error('learning_unavailable');
+   setLearning((await r.json()).learning);setLearningError(false);
+  }catch{setLearning(null);setLearningError(true);}
+ }
  async function load(){
   if(Array.isArray(fixtureEntries)){setItems(fixtureEntries);setLoading(false);setError('');return;}
   try{const r=await fetch('/api/crm/knowledge',{cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error);setItems(j.entries||[]);setError('');}
   catch{setError('فهرست دانش در دسترس نیست.');}finally{setLoading(false);}
  }
- useEffect(()=>{load();},[]);
+ useEffect(()=>{load();loadLearning();},[]);
  const selectedItem=useMemo(()=>items.find(x=>x.id===selected)||null,[selected,items]);
  const visible=useMemo(()=>items.filter(x=>filter==='all'||x.status===filter),[items,filter]);
+ const hasUnsavedChanges=selectedItem&&Object.keys(blank).some(key=>form[key]!==selectedItem[key]);
  const audit=useMemo(()=>auditKnowledge(items),[items]);
  function choose(item){
   setSelected(item?.id||'');setForm(item?{title:item.title,question:item.question,answer:item.answer,category:item.category}:blank);
@@ -29,7 +40,7 @@ export default function KnowledgeWorkspace({fixtureEntries=null,readOnly=false}=
    const response=await fetch('/api/crm/knowledge',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({...form,action,id:selected||undefined})});
    const j=await response.json();if(!response.ok)throw Error(j.error||'ثبت دانش ناموفق بود');
-   await load();
+   await Promise.all([load(),loadLearning()]);
    if(j.entry?.id){const res=await fetch('/api/crm/knowledge',{cache:'no-store'});const next=await res.json();if(res.ok){setItems(next.entries||[]);const chosen=next.entries?.find(x=>x.id===j.entry.id);choose(chosen||null);}}
    setNotice(action==='approve'?'منبع تأیید شد؛ در جست‌وجوی پاسخ‌های مستند قابل استفاده است.':action==='revoke'?'منبع لغو شد و برای پیشنهادهای جدید استفاده نمی‌شود.':'نسخهٔ جدید به‌صورت پیش‌نویس ذخیره شد. برای استفاده باید تأیید شود.');
   }catch(e){setError(e.message||'عملیات انجام نشد.');}finally{setBusy(false);}
@@ -57,6 +68,11 @@ export default function KnowledgeWorkspace({fixtureEntries=null,readOnly=false}=
    {!loading&&!audit.issues.length&&<small>در میان منابع بارگذاری‌شده موردی برای بازبینی فوری پیدا نشد.</small>}
    <small>بررسی بر اساس حداکثر ۲۵۰ منبع بارگذاری‌شده است؛ «قدیمی» به معنی نادرست بودن نیست.</small>
   </section>
+  {!readOnly&&<CopilotLearningPanel report={learning} error={learningError} onDraft={draft=>{
+   choose(null);
+   setForm({title:draft.question.slice(0,180),question:draft.question,answer:draft.answer,category:'faq'});
+   setNotice('پیشنهاد را بررسی و در صورت نیاز ویرایش کنید. ابتدا پیش‌نویس را ذخیره کنید و سپس جداگانه تأیید کنید.');
+  }}/>}
   {error&&<p role="alert" className={styles.error}>{error}</p>}
   {notice&&<p role="status" className={styles.success}>{notice}</p>}
   <div className={styles.layout}>
@@ -77,7 +93,7 @@ export default function KnowledgeWorkspace({fixtureEntries=null,readOnly=false}=
     <label>دسته‌بندی<select disabled={readOnly} value={form.category} onChange={e=>setForm(v=>({...v,category:e.target.value}))}>{Object.entries(categories).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
     <p className={styles.hint}>قیمت روز، موجودی لحظه‌ای، تطابق فنی قطعات یا وعدهٔ مالی هنوز به تأیید انسانی نیاز دارند؛ صرفاً ثبت آن‌ها در این قسمت اجازهٔ پاسخ قطعی نمی‌دهد.</p>
     {!readOnly&&<div className={styles.actions}><button disabled={busy||!form.title.trim()||!form.question.trim()||!form.answer.trim()} onClick={()=>act(selected?'update':'create')}><Save size={16}/>{busy?'در حال ثبت…':'ذخیره پیش‌نویس'}</button>
-     {selectedItem&&<><button disabled={busy||selectedItem.status==='approved'} onClick={()=>act('approve')}><CheckCircle2 size={16}/> تأیید این نسخه</button>
+     {selectedItem&&<><button disabled={busy||hasUnsavedChanges||selectedItem.status!=='draft'} onClick={()=>act('approve')}><CheckCircle2 size={16}/> تأیید این نسخه</button>
      <button disabled={busy||selectedItem.status==='revoked'} onClick={()=>act('revoke')}><RotateCcw size={16}/> لغو اعتبار</button></>}
     </div>}
    </div>

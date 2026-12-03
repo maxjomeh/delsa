@@ -34,11 +34,9 @@ test('endpoints gate access and NEVER dispatch AI suggestions',()=>{
  const copilot=readFileSync('app/api/crm/copilot/route.js','utf8');
  const knowledge=readFileSync('app/api/crm/knowledge/route.js','utf8');
  const sql=readFileSync('supabase/migrations/20261020_cima_knowledge_copilot.sql','utf8');
- assert.match(copilot,/has_active_crm/);assert.match(copilot,/\.eq\('tenant_id',ctx\.id\)/);
+ assert.match(copilot,/has_active_crm/);assert.match(copilot,/readReview\(db,ctx\.id,caseId\)/);
  assert.match(copilot,/conversation_version!==body\.version/);assert.match(copilot,/autoSend:false/);
  assert.doesNotMatch(copilot,/sima_prepare_human_send|sima_claim_human_send|zernioRequest\(/);
- assert.match(copilot,/if\(!matchesCurrentGrounding\(candidate,grounding\?\.decision,review\)\)candidate=null/);
- assert.match(copilot,/prior\?\.kind==='llm_grounded'&&matchesCurrentGrounding\(prior,decision,review\)/);
  assert.match(copilot,/store:false/);assert.match(copilot,/OPENAI_API_KEY/);
  assert.match(knowledge,/has_active_crm/);assert.match(knowledge,/revision:current\.revision\+1/);
  assert.match(sql,/row level security/);assert.match(sql,/check\(confidence is null\)/);
@@ -57,7 +55,7 @@ test('private feedback captures supervised labels without training or dispatch',
  const feedback=readFileSync('app/api/crm/copilot/feedback/route.js','utf8');
  const feedbackSql=readFileSync('supabase/migrations/20261020_cima_copilot_feedback.sql','utf8');
  assert.match(feedback,/has_active_crm/);
- assert.match(feedback,/\.eq\('tenant_id',user\.id\)/);
+ assert.match(feedback,/readCandidate\(db,user\.id,review\)/);
  assert.match(feedback,/modelUpdated:false/);
  assert.match(feedbackSql,/unique\(tenant_id,candidate_id,reviewer_id\)/);
  assert.match(feedbackSql,/row level security/);

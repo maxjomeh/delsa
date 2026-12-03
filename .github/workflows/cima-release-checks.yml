@@ -103,6 +103,8 @@ jobs:
             -f supabase/migrations/20261019_cima_human_send_outbox.sql \
             -f supabase/migrations/20261019_cima_human_send_finalization.sql \
             -f supabase/migrations/20261020_cima_knowledge_copilot.sql \
+            -f supabase/migrations/20261020_cima_copilot_feedback.sql \
+            -f supabase/migrations/20261203_cima_copilot_learning.sql \
             -f supabase/migrations/20261122_cima_topic_autonomy.sql \
             -f supabase/migrations/20261123_cima_topic_runtime.sql \
             -f supabase/migrations/20261124_cima_auto_send.sql
@@ -125,7 +127,7 @@ jobs:
           SQL
       - name: Run CIMA database tests
         run: |
-          for suite in cima-topic-autonomy cima-topic-runtime cima-auto-send; do
+          for suite in cima-topic-autonomy cima-topic-runtime cima-auto-send cima-copilot-learning; do
             psql -X -v ON_ERROR_STOP=1 -f "supabase/tests/$suite.sql"
           done
       - name: Verify rate limits and claims across PostgreSQL sessions
