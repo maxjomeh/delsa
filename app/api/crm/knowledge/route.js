@@ -65,6 +65,7 @@ export async function POST(request){
  const {data,error}=await db.from('sima_knowledge_entries')
   .update({...next,revision:current.revision+1,updated_at:new Date().toISOString()})
   .eq('tenant_id',ctx.id).eq('id',body.id).eq('revision',current.revision)
+  .eq('status',current.status)
   .select('id,revision,status,updated_at').maybeSingle();
  if(error)return json({error:'knowledge_update_failed'},503);
  if(!data)return json({error:'knowledge_modified_refresh'},409);
