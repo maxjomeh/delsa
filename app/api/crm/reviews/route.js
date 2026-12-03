@@ -24,7 +24,7 @@ export async function GET(request){
   const caseId=url.searchParams.get('caseId');
   if(!uuid(customerId)||!uuid(caseId))return json({error:'invalid_ids'},400);
   const {data:review,error:checkError}=await db.from('sima_human_review_cases')
-   .select('id,customer_id,account_id,channel,conversation_version,state,last_occurred_at')
+   .select('id,customer_id,account_id,channel,conversation_version,state,last_occurred_at,draft_text,draft_version')
    .eq('tenant_id',owner.id).eq('id',caseId).eq('customer_id',customerId).maybeSingle();
   if(checkError)return json({error:'review_unavailable'},503);
   if(!review)return json({error:'review_not_found'},404);

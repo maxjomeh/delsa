@@ -5,6 +5,7 @@ import CopilotReviewFeedback,{actionLabels,feedbackLabels} from './CopilotReview
 import styles from './HumanReviewWorkspace.module.css';
 import {socialProfile} from '../../lib/crm/social-profile.mjs';
 import {outboxStatusText} from '../../lib/crm/cima-outbox-status.mjs';
+import {canRequestReviewSend,currentReviewDraft} from '../../lib/crm/review-draft.mjs';
 
 const pretty=n=>Number(n||0).toLocaleString('fa-IR');
 const stamp=value=>value?new Date(value).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'}):'زمان نامشخص';
@@ -22,6 +23,9 @@ export default function HumanReviewWorkspace({forCustomer,onClearCustomer}={}){
  const [messages,setMessages]=useState([]),[selectedVersion,setSelectedVersion]=useState(null);
  const [loadedCaseId,setLoadedCaseId]=useState(null);
  const activeCase=useRef(null);
+ const reviewPanel=useRef(null);
+ const preservedDraft=useRef(null);
+ const [detailRefresh,setDetailRefresh]=useState(0);
  const [draft,setDraft]=useState(''),[dirty,setDirty]=useState(false);
  const [sending,setSending]=useState(false),[lastSend,setLastSend]=useState(null),[sendEligibility,setSendEligibility]=useState(null);
  const [candidate,setCandidate]=useState(null),[suggestBusy,setSuggestBusy]=useState(false),[modelEnabled,setModelEnabled]=useState(false);
@@ -48,11 +52,13 @@ export default function HumanReviewWorkspace({forCustomer,onClearCustomer}={}){
  const stale=loaded&&selectedVersion!==null&&selected.conversation_version!==selectedVersion;
  const withinWindow=!!selected&&Number.isFinite(Date.parse(selected.last_occurred_at||''))&&Date.now()-Date.parse(selected.last_occurred_at)>0&&Date.now()-Date.parse(selected.last_occurred_at)<23*60*60*1000;
  const alreadyAttempted=!!lastSend&&lastSend.conversation_version===selectedVersion&&!(lastSend.status==='pending'&&lastSend.attempt_count===0);
- const canSend=sendEligibility?.canRequestSend!==false&&loaded&&selected.channel==='instagram'&&!selected.customer?.do_not_contact&&withinWindow&&!stale&&!alreadyAttempted&&!saving&&!sending&&selectedVersion!==null&&draft.trim().length>0&&draft.length<=4000;
+ const canSend=canRequestReviewSend(sendEligibility,selectedVersion)&&loaded&&selected.channel==='instagram'&&selected.customer?.do_not_contact===false&&withinWindow&&!stale&&!alreadyAttempted&&!saving&&!sending&&selectedVersion!==null&&draft.trim().length>0&&draft.length<=4000;
  useEffect(()=>{
   activeCase.current=selected?.id??null;
   if(!selected)return;
   let active=true;
+  const preserved=preservedDraft.current?.id===selected.id?preservedDraft.current:null;
+  if(!preserved)preservedDraft.current=null;
   setLoadedCaseId(null);setSelectedVersion(null);setLastSend(null);setSendEligibility(null);setCandidate(null);setMemory(null);setFeedbackVerdict(null);setCopilotAction(null);setCandidateStale(false);setHistoryLoading(true);setMessages([]);
   fetch('/api/crm/memory?'+new URLSearchParams({caseId:selected.id,customerId:selected.customer_id}),{cache:'no-store'})
    .then(r=>r.ok?r.json():null).then(j=>{if(active&&j)setMemory(j);}).catch(()=>{});
@@ -63,11 +69,11 @@ export default function HumanReviewWorkspace({forCustomer,onClearCustomer}={}){
   fetch('/api/crm/reviews?'+new URLSearchParams({caseId:selected.id,customerId:selected.customer_id}),{cache:'no-store'})
    .then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);return j;})
    .then(j=>{if(!active)return;setMessages(j.messages||[]);setSelectedVersion(j.review.conversation_version);setLoadedCaseId(selected.id);
-     setDraft(selected.draft_text||'');setDirty(false);})
+     setDraft(preserved?.text??currentReviewDraft(j.review));setDirty(Boolean(preserved));preservedDraft.current=null;})
    .catch(()=>{if(active)setError('بارگذاری مکالمهٔ انتخاب‌شده انجام نشد.');})
    .finally(()=>{if(active)setHistoryLoading(false);});
   return()=>{active=false;activeCase.current=null;};
- },[selected?.id]);
+ },[selected?.id,detailRefresh]);
  async function giveFeedback(verdict,evidence={}){
   if(!loaded||!candidate||feedbackVerdict||feedbackBusy||stale||candidate.conversation_version!==selectedVersion)return;
   setFeedbackBusy(true);setError('');
@@ -103,12 +109,13 @@ export default function HumanReviewWorkspace({forCustomer,onClearCustomer}={}){
   try{
    const res=await fetch('/api/crm/reviews/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'send',id:selected.id,version:selectedVersion,text:draft})});
    const json=await res.json();
+   if(activeCase.current!==selected.id)return;
    if(json.outboxId)setLastSend({id:json.outboxId,conversation_version:selectedVersion,status:json.status||'unknown',attempt_count:json.status==='pending'?0:1});
    if(json.status==='accepted'){setDirty(false);setNotice('Zernio ارسال را پذیرفت. تحویل و خوانده‌شدن هنوز تأیید نشده است.');await load();}
    else if(json.status==='unknown'||res.status===202){setError('نتیجهٔ ارسال نامشخص است. دوباره ارسال نکنید؛ ابتدا وضعیت گفتگو را در اینستاگرام بررسی کنید.');}
    else if(json.status==='rejected'){setError('سرویس ارسال را رد کرد. برای جلوگیری از تکرار، ارسال این نوبت قفل شد.');}
    else{const explanations={send_blocked:'درخواست در صف باقی ماند؛ دوباره فقط با کلیک مدیر قابل ادامه است. اگر مشکل تکرار شد، وضعیت اتصال سرویس را بررسی کنید.',reply_window_closed:'از آخرین پیام مشتری بیش از ۲۳ ساعت گذشته است.',contact_opted_out:'ارتباط با این مشتری ممنوع است.',conversation_stale:'مکالمه تغییر کرده؛ تاریخچه را تازه‌سازی کنید.',duplicate_send_blocked:'برای همین نوبت قبلاً تلاش ارسال ثبت شده است.',business_already_replied:'پاسخ جدیدتری قبلاً ثبت شده است.',conversation_unverified:'شناسهٔ اصلی گفتگو قابل تأیید نیست.',instagram_sender_not_connected:'اتصال اینستاگرام نیازمند بررسی است.'};setError(explanations[json.error]||'ارسال انجام نشد. وضعیت اتصال یا مکالمه را بررسی کنید.');}
-  }catch{setError('وضعیت درخواست نامشخص است. قبل از تلاش جدید، تاریخچه و وضعیت ارسال را بررسی کنید.');}
+  }catch{if(activeCase.current===selected.id){setSendEligibility(null);setError('وضعیت درخواست نامشخص است. قبل از تلاش جدید، تاریخچه و وضعیت ارسال را بررسی کنید.');}}
   finally{setSending(false);}
  }
  async function saveDraft(){
@@ -117,16 +124,26 @@ export default function HumanReviewWorkspace({forCustomer,onClearCustomer}={}){
   try{
    const response=await fetch('/api/crm/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_draft',id:selected.id,version:selectedVersion,text:draft})});
    const j=await response.json();
+   if(activeCase.current!==selected.id)return;
    if(!response.ok)throw Error(j.error==='stale_conversation_refresh_required'?'مشتری پیام جدیدی فرستاده است؛ متن پیشنویس را نگه دار و تاریخچه را بازبینی کن.':j.error||'ثبت انجام نشد.');
    setDirty(false);setNotice('پیش‌نویس ذخیره شد. هیچ پیامی به مشتری ارسال نشده است.');
    await load();
-  }catch(e){setError(e.message||'ثبت پیش‌نویس انجام نشد.');}
+  }catch(e){if(activeCase.current===selected.id)setError(e.message||'ثبت پیش‌نویس انجام نشد.');}
   finally{setSaving(false);}
  }
- return <section className={styles.shell} aria-label="صف نظارت انسانی سیما">
+ function refreshReview(){
+  if(loaded&&dirty)preservedDraft.current={id:selected.id,text:draft};
+  setDetailRefresh(value=>value+1);
+  load();
+ }
+ function chooseCase(id){
+  setSelectedId(id);setNotice('');setError('');
+  if(window.matchMedia('(max-width: 760px)').matches)reviewPanel.current?.scrollIntoView({block:'start'});
+ }
+ return <section className={styles.shell} dir="rtl" aria-label="صف نظارت انسانی سیما">
   <header className={styles.head}>
    <div><span className={styles.eyebrow}><ShieldAlert size={15}/> CIMA HUMAN-IN-THE-LOOP</span><h3>نیازمند پاسخ شما</h3><p>پیام‌های واقعی با پاسخ نامطمئن، برای بررسی و پاسخ‌نویسی انسانی. سیما هیچ پاسخ خودکاری ارسال نمی‌کند؛ ارسال انسانی فقط با تأیید شما انجام می‌شود.</p></div>
-   <button type="button" className={styles.refresh} onClick={()=>{setLoading(true);load();}}><RefreshCcw size={16}/> تازه‌سازی</button>
+   <button type="button" className={styles.refresh} onClick={refreshReview} disabled={sending||saving}><RefreshCcw size={16}/> تازه‌سازی</button>
   </header>
   <div className={styles.noticeBar}><AlertCircle size={17}/><span>این بخش در حالت نظارت انسانی است. <strong>ارسال واقعی اینستاگرام</strong> صرفاً پس از تأیید شما، از حساب معتبر و در بازهٔ ۲۳ساعتهٔ پاسخ فعال است. هیچ پاسخ خودکار AI ارسال نمی‌شود.</span></div>
   <div className={styles.toolbar}>
@@ -141,7 +158,7 @@ export default function HumanReviewWorkspace({forCustomer,onClearCustomer}={}){
   {notice&&<p role="status" className={styles.success}>{notice}</p>}
   <div className={styles.layout}>
     <aside className={styles.list} aria-label="فهرست درخواست‌های بررسی">
-      {visible.map(row=><button type="button" key={row.id} onClick={()=>{setSelectedId(row.id);setNotice('');setError('');}} className={styles.entry+(selected?.id===row.id?' '+styles.current:'')} aria-current={selected?.id===row.id?'true':undefined}>
+      {visible.map(row=><button type="button" key={row.id} onClick={()=>chooseCase(row.id)} className={styles.entry+(selected?.id===row.id?' '+styles.current:'')} aria-current={selected?.id===row.id?'true':undefined}>
         <Avatar customer={row.customer}/>
         <span className={styles.entryText}><strong>{row.customer?.name||'مخاطب ناشناس'}</strong><small>{channels[row.channel]||row.channel} · {stamp(row.last_occurred_at)}</small><span>{row.lastMessage?.body||'متن پیام در دسترس نیست'}</span><em>{row.state==='drafting'?'پیش‌نویس ذخیره‌شده':'نیازمند بررسی'}</em></span>
       </button>)}
@@ -149,7 +166,7 @@ export default function HumanReviewWorkspace({forCustomer,onClearCustomer}={}){
       {loading&&<p className={styles.empty}>در حال دریافت…</p>}
       <div className={styles.paging}><button disabled={loading||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-40))}>قبلی</button><span>{pretty(Math.floor(offset/40)+1)}</span><button disabled={loading||!hasMore} onClick={()=>setOffset(v=>v+40)}>بعدی</button></div>
     </aside>
-    <section className={styles.center} aria-label="مکالمه و پیش‌نویس">
+    <section ref={reviewPanel} className={styles.center} aria-label="مکالمه و پیش‌نویس">
      {!selected?<p className={styles.empty}>یک مکالمه را از فهرست انتخاب کنید.</p>:<>
       <div className={styles.customerTitle}><MessagesSquare size={18}/><div><strong>{selected.customer?.name||'مخاطب'}</strong><small>{channels[selected.channel]||selected.channel} · نسخهٔ مکالمه {pretty(selected.conversation_version)}</small></div></div>
       <div className={styles.history} role="log" aria-label="تاریخچهٔ آخرین پیام‌ها">
@@ -157,7 +174,7 @@ export default function HumanReviewWorkspace({forCustomer,onClearCustomer}={}){
        {!historyLoading&&!messages.length&&<p className={styles.empty}>پیام ثبت‌شده‌ای برای نمایش پیدا نشد.</p>}
       </div>
       <div className={styles.composer}><label htmlFor="cima-human-draft">پیش‌نویس پاسخ انسانی</label>
-       {stale&&<p className={styles.error}><AlertCircle size={15}/> مکالمه در حین نوشتن به‌روز شده است؛ پیش از ذخیره متن را بررسی و صفحه را تازه‌سازی کن.</p>}
+       {stale&&<p className={styles.error}><AlertCircle size={15}/> مکالمه به‌روز شده است. تاریخچهٔ جدید را بررسی کنید. <button type="button" onClick={refreshReview}>تازه‌سازی مکالمه</button></p>}
        <textarea id="cima-human-draft" value={loaded?draft:''} disabled={!loaded} onChange={e=>{setDraft(e.target.value);setDirty(true);}} maxLength={4000} rows={5} placeholder="پاسخ را بنویسید. ذخیرهٔ پیش‌نویس ارسال نمی‌کند؛ ارسال واقعی دکمهٔ جدا دارد…"/>
        {!withinWindow&&<small className={styles.sendWarning}>مهلت پاسخ عادی به این پیام تمام شده؛ برای ارسال جدید باید مشتری دوباره پیام بدهد.</small>}
        {selected.customer?.do_not_contact&&<small className={styles.sendWarning}>این مشتری اجازهٔ تماس ندارد؛ ارسال مسدود است.</small>}
