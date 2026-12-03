@@ -81,3 +81,5 @@ test('the module is pure and the human-review matcher is untouched',()=>{
  assert.doesNotMatch(readFileSync(new URL('../lib/crm/cima-grounding.mjs',import.meta.url),'utf8'),/knowledge-match/);
  assert.doesNotMatch(readFileSync(new URL('../app/api/crm/copilot/route.js',import.meta.url),'utf8'),/knowledge-match/);
 });
+
+test('malformed or blank expiration is not an approved usable answer',()=>{for(const expires_at of ['invalid',''])assert.equal(run(HOURS_Q[0],hours,[{...hoursEntry,expires_at}]).reason,'NO_APPROVED_ANSWER');});
