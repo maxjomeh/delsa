@@ -23,3 +23,20 @@ test('inbound reply takes precedence, equal-time conflicting directions do not i
 test('future and note activity ignored; completed sales not treated as open',()=>{
  assert.deepEqual(recommend({customers:[customer],interactions:[{...msg,direction:'inbound',occurred_at:at(-1)},{...msg,direction:'inbound',kind:'note'}],leads:[{...offer,stage:'won'}]},now),[]);
 });
+
+test('unrelated outbound message is not an offer followup',()=>{
+ assert.equal(recommend({customers:[customer],leads:[offer],interactions:[{...msg,kind:'message'}]},now)[0].kind,'open_lead');
+});
+test('future activity prevents stale contact recommendations',()=>{
+ assert.equal(recommend({customers:[customer],leads:[offer],interactions:[msg,{...msg,id:'future',occurred_at:at(-1)}]},now)[0].kind,'open_lead');
+});
+test('foreign tenant records are excluded',()=>{
+ assert.deepEqual(recommend({customers:[{...customer,tenant_id:'a'}],leads:[{...offer,tenant_id:'b'}],interactions:[{...msg,tenant_id:'b',direction:'inbound'}]},now),[]);
+});
+test('qualified priority points to qualified opportunity regardless of input order',()=>{
+ const leads=[{...offer,id:'new',stage:'new'},{...offer,id:'qualified',stage:'qualified'}];
+ assert.equal(recommend({customers:[customer],leads},now)[0].sourceId,'qualified');
+});
+test('non Instagram replies navigate to inbox',()=>{
+ assert.equal(recommend({customers:[customer],interactions:[{...msg,direction:'inbound',channel:'whatsapp'}]},now)[0].section,'inbox');
+});
