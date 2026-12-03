@@ -3,7 +3,7 @@ on:
   push:
     branches: [stabilize/cima-phase-1]
   pull_request:
-    branches: [stabilize/cima-phase-1]
+    branches: [stabilize/cima-phase-1, main]
   workflow_dispatch:
   workflow_call:
 permissions:
@@ -191,3 +191,9 @@ jobs:
           grep -qx t "$results/first-claim"
           grep -qx t "$results/second-claim"
           test "$(db -c "select count(*) from public.sima_message_outbox where status='sending' and attempt_count=1")" = 1
+
+      - name: Verify prospective delivery hold after baseline delivery tests
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261204_cima_prospective_send_hold.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/cima-prospective-send-hold.sql
+          psql -X -v ON_ERROR_STOP=1 -c "select 1 from pg_trigger where tgname='sima_prospective_send_hold_trg' and tgrelid='public.sima_message_outbox'::regclass and tgenabled='O'" | grep -q '1 row'
