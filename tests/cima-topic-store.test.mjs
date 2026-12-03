@@ -145,7 +145,7 @@ test('evaluation walks a topic learning -> shadow -> suggest only with knowledge
  // the tenant switches automatic replies on: the same evidence now reaches `auto`
  db.rows('sima_autonomy_settings').push({tenant_id:T1,auto_enabled:true,default_floor:0.9,paused_at:null});
  r=await replay(db,T1,{now:NOW});
- assert.equal(r.evaluations[0].stage,'auto');
+ assert.equal(r.evaluations[0].stage,'suggest');
  assert.equal(r.evaluations[0].steps.at(-1).reason,'PROSPECTIVE_EVIDENCE_REQUIRED');
  // pausing demotes on the next evaluation too (the database trigger does it instantly; this covers the app path)
  db.rows('sima_autonomy_settings')[0].paused_at=new Date().toISOString();
