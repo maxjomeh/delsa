@@ -41,3 +41,14 @@ test('ambiguous upstream failures still stay unknown with a single request', asy
   assert.deepEqual(result,{status:'unknown',providerMessageId:null,errorCode:'platform_api_error:instagram:2'});
   assert.equal(calls,1);
 });
+
+ test('blank, padded and control-character receipts remain unknown without retry', async () => {
+  for (const receipt of [' ', ' id ', 'id\nnext', '', '\t']) {
+    let calls=0;
+    const result=await dispatchClaimed(async()=>{calls++;return {success:true,data:{messageId:receipt}};},{conversation_id:'thread'},'outbox-id');
+    assert.deepEqual(result,{status:'unknown',providerMessageId:null,errorCode:'unverified_provider_acknowledgment'});
+    assert.equal(calls,1);
+  }
+  const valid=await dispatchClaimed(async()=>({success:true,data:{messageId:'valid-id'}}),{conversation_id:'thread'},'outbox-id');
+  assert.equal(valid.status,'accepted');
+ });
