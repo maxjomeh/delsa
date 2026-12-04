@@ -6,7 +6,8 @@
       "feat/cima-issue-71-knowledge-revisions": false,
       "fix/cima-instagram-delivery-diagnostics": false,
       "fix/cima-reconnect-renewal-safeguards": false,
-      "fix/cima-history-response-validation": false
+      "fix/cima-history-response-validation": false,
+      "fix/cima-history-targeted-retry": false
     }
   }
 }

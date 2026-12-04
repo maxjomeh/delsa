@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {DatabaseZap,RefreshCw,Sparkles,CheckCircle2,AlertCircle} from 'lucide-react';
 import styles from './HistorySyncPanel.module.css';
-import {historyWorkPending,stepHistorySync} from '../../lib/crm/history-sync-client.mjs';
+import {historyStartAction,stepHistorySync} from '../../lib/crm/history-sync-client.mjs';
 
 const historyErrors={
  HISTORY_RECONNECT_REQUIRED:'اتصال حساب قطع شده است. در بخش «اتصال‌ها» دوباره وصل شوید و سپس ادامه دهید.',
@@ -56,8 +56,10 @@ export default function HistorySyncPanel({onRefresh}){
   const {signal}=controller;
   setRunning(true);setError('');setNotice('');setResult(null);
   try{
-   // A queued or running job can be resumed without resetting completed jobs.
-   const initial=historyWorkPending(jobs)?await fetcher(null,signal):await fetcher('start',signal);
+   const snapshot=await fetcher(null,signal);
+   const action=historyStartAction(jobs);
+   // A background worker may have finished while this view showed pending work.
+   const initial=action&&historyStartAction(snapshot.jobs)===action?await fetcher(action,signal):snapshot;
    const report=await stepHistorySync(initial.jobs,()=>fetcher('step',signal),{signal});
    if(!signal.aborted){
     if(report.state==='leased')setNotice('همگام‌سازی در جریان است. کمی بعد وضعیت را دوباره بررسی کنید.');
@@ -68,6 +70,7 @@ export default function HistorySyncPanel({onRefresh}){
   finally{operation.current=null;if(!signal.aborted)setRunning(false);}
  }
  const visibleError=error||jobs.find(job=>job.status==='error')?.lastErrorCode;
+ const action=historyStartAction(jobs);
  const complete=jobs.length>0&&jobs.every(x=>x.status==='complete');
  return <div className={styles.panel}>
   <div className={styles.header}>
@@ -77,7 +80,7 @@ export default function HistorySyncPanel({onRefresh}){
   </div>
   <div className={styles.metrics}><span>گفت‌وگوهای بررسی‌شده <b>{sum(jobs,'completedConversations').toLocaleString('fa-IR')}</b></span><span>پیام‌های بررسی‌شده <b>{sum(jobs,'importedMessages').toLocaleString('fa-IR')}</b></span><span>حساب‌های اجتماعی <b>{jobs.length.toLocaleString('fa-IR')}</b></span></div>
   <div className={styles.actions}>
-   <button type="button" disabled={running||loading||learning} onClick={restart}><RefreshCw size={15}/> {historyWorkPending(jobs)?'ادامهٔ همگام‌سازی':complete?'بازخوانی دوبارهٔ تاریخچه':'شروع همگام‌سازی تاریخچه'}</button>
+   <button type="button" disabled={running||loading||learning} onClick={restart}><RefreshCw size={15}/> {action==='retry'?'تلاش دوباره برای همگام‌سازی':action===null?'ادامهٔ همگام‌سازی':complete?'بازخوانی دوبارهٔ تاریخچه':'شروع همگام‌سازی تاریخچه'}</button>
    <button type="button" disabled={running||learning} onClick={train}><Sparkles size={15}/> یادگیری از چت‌ها</button>
   </div>
   {result&&<p className={styles.result}>تحلیل {result.messagesAnalyzed.toLocaleString('fa-IR')} پیام · {result.phoneUpdates.toLocaleString('fa-IR')} شمارهٔ تأییدشده از متن · {result.newFields.toLocaleString('fa-IR')} فیلد جدید · {result.extractions.toLocaleString('fa-IR')} مقدار پیشنهادی برای بررسی</p>}

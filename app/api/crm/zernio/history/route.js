@@ -35,13 +35,13 @@ export async function POST(request){
  // Same-origin browsers only. No third-party requests may initiate imports.
  if(request.headers.get('origin')!==new URL(request.url).origin)return json({error:'invalid_origin'},403);
  let body;try{body=await request.json();}catch{return json({error:'invalid_json'},400);}
- if(!['start','step'].includes(body?.action))return json({error:'invalid_action'},400);
+ if(!['start','retry','step'].includes(body?.action))return json({error:'invalid_action'},400);
  if(process.env.ZERNIO_CONNECT_ENABLED!=='true')return json({error:'history_not_enabled'},503);
  const db=serverDatabase();
  try{
   const profileId=await owned(ctx.tenant);
   if(!profileId||!profileIdValid(profileId))return json({error:'connect_social_account_first'},409);
-  if(body.action==='start'){
+  if(body.action!=='step'){
    const api=await zernioRequest('GET','/v1/accounts',{query:{profileId}});
    if(!Array.isArray(api.accounts))return json({error:'history_unavailable'},503);
    const accounts=api.accounts.map(account=>publicAccount(account,profileId))
@@ -51,6 +51,7 @@ export async function POST(request){
    for(const accountId of [...new Set(connected)]){
     const {data:existing,error:lookupError}=await db.from('crm_zernio_history_jobs').select('status,last_error_code').eq('tenant_id',ctx.tenant).eq('account_id',accountId).maybeSingle();
     if(lookupError)throw lookupError;
+    if(body.action==='retry'&&existing?.status!=='error')continue;
     if(!existing){
      const {error}=await db.from('crm_zernio_history_jobs').insert({tenant_id:ctx.tenant,profile_id:profileId,account_id:accountId});
      if(error&&error.code!=='23505')throw error;
