@@ -1,8 +1,11 @@
+import 'glisse/styles.css';
 import '../home.css';
+import '../home-landing.css';
 import '@fontsource/vazirmatn/800.css';
 import Link from '../../components/i18n/Link';
 import { getI18n } from '../../lib/i18n/server';
-import { ArrowLeft, ArrowUpLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check } from 'lucide-react';
+import { LandingLink } from '../../components/home/LandingGlass';
 import HomeHeader from '../../components/home/HomeHeader';
 import SiteFooter from '../../components/home/SiteFooter';
 import Hero from '../../components/home/Hero';
@@ -30,8 +33,8 @@ export default async function Home() {
   ];
   return (
     <>
-      <div className="hx">
-        <HomeHeader />
+      <div className="hx landing">
+        <HomeHeader liquid />
         <main>
           <Hero />
 
@@ -113,8 +116,8 @@ export default async function Home() {
                     <h2>{t('هر گفت‌وگو را به')} <span className="hx-grad">{t('شناخت بهتر مشتری')}</span> {t('تبدیل کن.')}</h2>
                     <p>{t('برای دیدن فضای کاری دلسا حساب بساز یا تعرفه‌ها را بررسی کن.')}</p>
                     <div className="hx-actions">
-                      <Link className="hx-btn hx-btn-primary" href="/signup">{t('شروع با CIMA')} <ArrowUpLeft size={18} /></Link>
-                      <Link className="hx-btn" href="/pricing">{t('دیدن تعرفه‌ها')} <ArrowLeft size={17} /></Link>
+                      <LandingLink href="/signup" primary>{t('شروع با CIMA')}</LandingLink>
+                      <LandingLink href="/pricing">{t('دیدن تعرفه‌ها')}</LandingLink>
                     </div>
                   </div>
                   <Zdog3D />

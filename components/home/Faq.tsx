@@ -20,7 +20,7 @@ export default function Faq({ items }: { items: QA[] }) {
                 <span className="pm" aria-hidden="true"><Plus size={17} /></span>
               </button>
             </h3>
-            <div className="hx-q-body" id={`hx-a-${i}`} role="region" aria-labelledby={`hx-q-${i}`}>
+            <div className="hx-q-body" id={`hx-a-${i}`} role="region" aria-hidden={!isOpen} inert={!isOpen} aria-labelledby={`hx-q-${i}`}>
               <div><p><BrandText text={a} /></p></div>
             </div>
           </div>

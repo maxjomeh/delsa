@@ -12,6 +12,13 @@ export default function Marquee() {
   const half = Array.from({ length: Math.max(2, Math.ceil(14 / channels.length)) }, () => channels).flat();
   return (
     <div className="hx-marquee" aria-hidden="true">
+      <div className="landing-marquee-static" hidden>
+        {channels.map(([name, color]) => (
+          <span className="hx-ch" key={name} style={{ ['--c' as string]: color }}>
+            <BrandIcon name={name} size={22} /> {t(name)}
+          </span>
+        ))}
+      </div>
       <div className="hx-track">
         {[0, 1].map((k) => (
           <div key={k} style={{ display: 'flex', gap: 14 }}>
