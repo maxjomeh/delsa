@@ -40,23 +40,23 @@ if [[ -n "${CIMA_EXISTING_DEPLOYMENT_ID:-}" ]]; then
   [[ "$deployment_id" =~ ^dpl_[a-zA-Z0-9]+$ ]]
   printf 'Inspecting existing deployment %s; no new build requested.\n' "$deployment_id"
 else
-payload=$(jq -n --arg project "$VERCEL_PROJECT_ID" --arg sha "$GITHUB_SHA" \
-  --arg ref "${GITHUB_REF#refs/heads/}" '
-  {name:"delsa",project:$project,target:"production",autoAssignCustomDomains:false,
-   gitSource:{type:"github",repoId:1300139023,ref:$ref,sha:$sha},
-   meta:{cimaReleaseSha:$sha}}')
-status=$(curl --silent --show-error --max-time 30 --output "$response_dir/create.json" \
-  --write-out '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" \
-  -H 'Content-Type: application/json' --data "$payload" \
-  "https://api.vercel.com/v13/deployments?teamId=$VERCEL_ORG_ID")
-if [[ "$status" != 2* ]]; then
-  printf 'Vercel rejected the staged deployment request (HTTP %s).\n' "$status" >&2
-  jq -r '.error.code // "unknown" | select(type == "string" and test("^[A-Za-z0-9_]+$"))' "$response_dir/create.json" >&2
-  exit 1
-fi
-deployment_id=$(jq -er .id "$response_dir/create.json")
-[[ "$deployment_id" =~ ^dpl_[a-zA-Z0-9]+$ ]]
-printf 'Vercel accepted staged deployment %s.\n' "$deployment_id"
+  payload=$(jq -n --arg project "$VERCEL_PROJECT_ID" --arg sha "$GITHUB_SHA" \
+    --arg ref "${GITHUB_REF#refs/heads/}" '
+    {name:"delsa",project:$project,target:"production",autoAssignCustomDomains:false,
+     gitSource:{type:"github",repoId:1300139023,ref:$ref,sha:$sha},
+     meta:{cimaReleaseSha:$sha}}')
+  status=$(curl --silent --show-error --max-time 30 --output "$response_dir/create.json" \
+    --write-out '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" \
+    -H 'Content-Type: application/json' --data "$payload" \
+    "https://api.vercel.com/v13/deployments?teamId=$VERCEL_ORG_ID")
+  if [[ "$status" != 2* ]]; then
+    printf 'Vercel rejected the staged deployment request (HTTP %s).\n' "$status" >&2
+    jq -r '.error.code // "unknown" | select(type == "string" and test("^[A-Za-z0-9_]+$"))' "$response_dir/create.json" >&2
+    exit 1
+  fi
+  deployment_id=$(jq -er .id "$response_dir/create.json")
+  [[ "$deployment_id" =~ ^dpl_[a-zA-Z0-9]+$ ]]
+  printf 'Vercel accepted staged deployment %s.\n' "$deployment_id"
 fi
 
 for attempt in {1..60}; do
@@ -72,21 +72,24 @@ for attempt in {1..60}; do
   sleep 10
 done
 
-deployment_host=$(jq -er --arg sha "$GITHUB_SHA" --arg project "$VERCEL_PROJECT_ID" '
-  select(.projectId == $project and .name == "delsa" and .target == "production"
+deployment_host=$(jq -er --arg sha "$GITHUB_SHA" --arg project "$VERCEL_PROJECT_ID" --arg id "$deployment_id" '
+  select(.id == $id and .projectId == $project and .name == "delsa" and .target == "production"
     and .readyState == "READY" and .meta.githubCommitSha == $sha
     and .meta.githubOrg == "maxjomeh" and .meta.githubRepo == "delsa")
   | .url' <<<"$deployment")
 [[ "$deployment_host" =~ ^[a-z0-9-]+\.vercel\.app$ ]]
 deployment_url="https://$deployment_host"
-aliases=$(vercel_api "v2/deployments/$deployment_id/aliases")
-if ! jq -e '
-  (.aliases | type == "array") and
-  all(.aliases[]; .alias == "delsa-git-stabilize-cima-phase-1-maxjomehs-projects.vercel.app")
-' <<<"$aliases" >/dev/null; then
-  echo 'The staged deployment has an unexpected alias. Stop and inspect Vercel.' >&2
-  exit 1
-fi
+verify_staged_aliases() {
+  aliases=$(vercel_api "v2/deployments/$deployment_id/aliases")
+  if ! jq -e '
+    (.aliases | type == "array") and
+    all(.aliases[]; .alias == "delsa-git-stabilize-cima-phase-1-maxjomehs-projects.vercel.app")
+  ' <<<"$aliases" >/dev/null; then
+    echo 'The staged deployment has an unexpected alias. Stop and inspect Vercel.' >&2
+    exit 1
+  fi
+}
+verify_staged_aliases
 printf 'Staged deployment %s (%s)\n\n' "$deployment_id" "$deployment_url" >> "$GITHUB_STEP_SUMMARY"
 
 smoke() {
@@ -156,6 +159,7 @@ if [[ -z "${CIMA_PROMOTION_SHA:-}" || "$CIMA_PROMOTION_SHA" != "$GITHUB_SHA" ]];
 fi
 
 verify_head
+verify_staged_aliases
 status=$(curl --silent --show-error --max-time 30 --output "$response_dir/promote.json" \
   --write-out '%{http_code}' -X POST -H "Authorization: Bearer $VERCEL_TOKEN" \
   "https://api.vercel.com/v10/projects/$VERCEL_PROJECT_ID/promote/$deployment_id?teamId=$VERCEL_ORG_ID")
