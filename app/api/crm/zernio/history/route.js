@@ -57,7 +57,7 @@ export async function POST(request){
     }else if(existing.status==='complete'||existing.status==='error'){
      // Re-sweep: pre-connect replay may complete after the first scan.
      const resume=existing.status==='error'&&!['HISTORY_PAGINATION_LOOP','HISTORY_PAGINATION_INVALID'].includes(existing.last_error_code);
-     const checkpoint=resume?{status:'queued',errors:0,last_error_code:null}: {status:'queued',conversation_cursor:null,conversation_cursor_history:[],message_cursor_history:[],conversation_queue:[],queue_index:0,current_conversation:null,current_participant:{},message_cursor:null,next_conversation_cursor:null,completed_conversations:0,imported_messages:0,errors:0,last_error_code:null,completed_at:null,lease_until:null,lease_token:null};
+     const checkpoint=resume?{status:'queued',errors:0,last_error_code:null,lease_until:null,lease_token:null}: {status:'queued',conversation_cursor:null,conversation_cursor_history:[],message_cursor_history:[],conversation_queue:[],queue_index:0,current_conversation:null,current_participant:{},message_cursor:null,next_conversation_cursor:null,completed_conversations:0,imported_messages:0,errors:0,last_error_code:null,completed_at:null,lease_until:null,lease_token:null};
      const {error}=await db.from('crm_zernio_history_jobs').update(checkpoint).eq('tenant_id',ctx.tenant).eq('account_id',accountId).eq('status',existing.status);
      if(error)throw error;
     }
