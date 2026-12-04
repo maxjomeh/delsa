@@ -186,6 +186,10 @@ jobs:
       - name: Verify the production catalog gate using only restricted role permissions
         run: |
           # The multi-session test commits synthetic settings in this disposable database.
+          # Match release ordering: prerequisites must exist before the catalog preflight.
+          psql -X -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261019_zernio_history_jobs.sql \
+            -f supabase/migrations/20261208_cima_history_cursor_guard.sql
           psql -X -v ON_ERROR_STOP=1 -c "update public.sima_autonomy_settings set auto_enabled=false where tenant_id='a0000000-0000-0000-0000-0000000000a1'"
           psql -X -v ON_ERROR_STOP=1 -f supabase/recovery/cima_release_catalog_gate.sql
           {
