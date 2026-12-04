@@ -7,7 +7,8 @@
       "fix/cima-instagram-delivery-diagnostics": false,
       "fix/cima-reconnect-renewal-safeguards": false,
       "fix/cima-history-response-validation": false,
-      "fix/cima-history-targeted-retry": false
+      "fix/cima-history-targeted-retry": false,
+      "fix/cima-release-reuse-rebased": false
     }
   }
 }
