@@ -55,7 +55,7 @@ export default function HomeHeader({ home = true, liquid = false }: { home?: boo
     <>
       <header className="hx-header" data-scrolled={scrolled}>
         {liquid && <GlassRim />}
-        <Link href="/" className="hx-brand" aria-label={t('دلسا، خانه')}>
+        <Link href="/" className="hx-brand" aria-label={liquid ? `DELSA · ${t('دلسا، خانه')}` : t('دلسا، خانه')}>
           <img src="/delsa-mark.svg" alt="" width={34} height={34} />
           DELSA
         </Link>
