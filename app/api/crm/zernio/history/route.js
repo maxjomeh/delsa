@@ -2,7 +2,7 @@ import {NextResponse} from 'next/server';
 import {createClient} from '../../../../../lib/supabase/server';
 import {serverDatabase} from '../../../../../lib/crm/instagram';
 import {zernioRequest,profileIdValid,publicAccount} from '../../../../../lib/crm/zernio.mjs';
-import {nextHistoryPage,safeJob} from '../../../../../lib/crm/zernio-history.mjs';
+import {verifyHistoryAccess,nextHistoryPage,safeJob} from '../../../../../lib/crm/zernio-history.mjs';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -49,14 +49,16 @@ export async function POST(request){
    const connected=accounts.filter(account=>account.connected).map(account=>account.id);
    if(!connected.length)return json({error:accounts.length?'social_account_reconnect_required':'no_social_accounts_in_profile'},409);
    for(const accountId of [...new Set(connected)]){
-    const {data:existing,error:lookupError}=await db.from('crm_zernio_history_jobs').select('status').eq('tenant_id',ctx.tenant).eq('account_id',accountId).maybeSingle();
+    const {data:existing,error:lookupError}=await db.from('crm_zernio_history_jobs').select('status,last_error_code').eq('tenant_id',ctx.tenant).eq('account_id',accountId).maybeSingle();
     if(lookupError)throw lookupError;
     if(!existing){
      const {error}=await db.from('crm_zernio_history_jobs').insert({tenant_id:ctx.tenant,profile_id:profileId,account_id:accountId});
      if(error&&error.code!=='23505')throw error;
     }else if(existing.status==='complete'||existing.status==='error'){
      // Re-sweep: pre-connect replay may complete after the first scan.
-     const {error}=await db.from('crm_zernio_history_jobs').update({status:'queued',conversation_cursor:null,conversation_queue:[],queue_index:0,current_conversation:null,current_participant:{},message_cursor:null,next_conversation_cursor:null,completed_conversations:0,imported_messages:0,errors:0,last_error_code:null,completed_at:null,lease_until:null,lease_token:null}).eq('tenant_id',ctx.tenant).eq('account_id',accountId).eq('status',existing.status);
+     const resume=existing.status==='error'&&!['HISTORY_PAGINATION_LOOP','HISTORY_PAGINATION_INVALID'].includes(existing.last_error_code);
+     const checkpoint=resume?{status:'queued',errors:0,last_error_code:null,lease_until:null,lease_token:null}: {status:'queued',conversation_cursor:null,conversation_cursor_history:[],message_cursor_history:[],conversation_queue:[],queue_index:0,current_conversation:null,current_participant:{},message_cursor:null,next_conversation_cursor:null,completed_conversations:0,imported_messages:0,errors:0,last_error_code:null,completed_at:null,lease_until:null,lease_token:null};
+     const {error}=await db.from('crm_zernio_history_jobs').update(checkpoint).eq('tenant_id',ctx.tenant).eq('account_id',accountId).eq('status',existing.status);
      if(error)throw error;
     }
    }
@@ -66,6 +68,7 @@ export async function POST(request){
   if(claimError)throw claimError;
   if(!job)return json({jobs:await statuses(ctx.tenant),idle:true});
   try{
+   await verifyHistoryAccess(db,job);
    const result=await nextHistoryPage(job);
    if(result.events?.length){
     const {error}=await db.from('crm_zernio_events').upsert(result.events,{onConflict:'event_id',ignoreDuplicates:true});
@@ -77,7 +80,7 @@ export async function POST(request){
    return json({jobs:await statuses(ctx.tenant),step:true});
   }catch(e){
    const code=typeof e?.code==='string'&&e.code.length<70?e.code:e?.status===429?'UPSTREAM_RATE_LIMIT':'HISTORY_STEP_FAILED';
-   await db.from('crm_zernio_history_jobs').update({status:'error',last_error_code:code,errors:job.errors+1,lease_until:null,lease_token:null}).eq('tenant_id',ctx.tenant).eq('account_id',job.account_id).eq('lease_token',job.lease_token);
+   await db.from('crm_zernio_history_jobs').update({status:'error',last_error_code:code,last_run_at:new Date().toISOString(),errors:job.errors+1,lease_until:null,lease_token:null}).eq('tenant_id',ctx.tenant).eq('account_id',job.account_id).eq('lease_token',job.lease_token);
    return json({error:code,jobs:await statuses(ctx.tenant)},503);
   }
  }catch(e){return json({error:e?.code==='insufficient_permissions'?'zernio_messages_permission_required':'history_unavailable'},503);}

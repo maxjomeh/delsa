@@ -20,6 +20,8 @@ begin
     ('crm_zernio_contacts', 'participant_id'),
     ('crm_zernio_profiles', 'profile_id'),
     ('crm_zernio_events', 'payload'),
+    ('crm_zernio_history_jobs', 'conversation_cursor_history'),
+    ('crm_zernio_history_jobs', 'message_cursor_history'),
     ('sima_human_review_cases', 'conversation_version'),
     ('sima_knowledge_entries', 'revision'),
     ('sima_copilot_feedback', 'learning_question'),

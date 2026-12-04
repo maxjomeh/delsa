@@ -4,6 +4,15 @@ import {DatabaseZap,RefreshCw,Sparkles,CheckCircle2,AlertCircle} from 'lucide-re
 import styles from './HistorySyncPanel.module.css';
 import {historyWorkPending,stepHistorySync} from '../../lib/crm/history-sync-client.mjs';
 
+const historyErrors={
+ HISTORY_RECONNECT_REQUIRED:'اتصال حساب قطع شده است. در بخش «اتصال‌ها» دوباره وصل شوید و سپس ادامه دهید.',
+ HISTORY_SUBSCRIPTION_REQUIRED:'پس از فعال‌سازی اشتراک سیما، همگام‌سازی را ادامه دهید.',
+ login_or_subscription_required:'برای ادامه، وارد حساب شوید و وضعیت اشتراک سیما را بررسی کنید.',
+ HISTORY_PAGINATION_LOOP:'سرویس تاریخچه یک صفحه را تکرار کرد. برای شروع دوباره همگام‌سازی، روی دکمه بزنید.',
+ HISTORY_PAGINATION_INVALID:'صفحه‌بندی تاریخچه معتبر نبود. برای شروع دوباره همگام‌سازی، روی دکمه بزنید.',
+ UPSTREAM_CONVERSATIONS_INVALID:'فهرست گفت‌وگوها کامل دریافت نشد. دوباره تلاش کنید.',
+ UPSTREAM_MESSAGES_INVALID:'فهرست پیام‌ها کامل دریافت نشد. دوباره تلاش کنید.'
+};
 const sum=(jobs,key)=>(jobs||[]).reduce((n,j)=>n+Number(j[key]||0),0);
 export default function HistorySyncPanel({onRefresh}){
  const [jobs,setJobs]=useState([]);
@@ -18,8 +27,8 @@ export default function HistorySyncPanel({onRefresh}){
  const fetcher=useCallback(async(action,signal)=>{
   const response=await fetch('/api/crm/zernio/history',action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action}),cache:'no-store',signal}:{cache:'no-store',signal});
   const json=await response.json();
+  if(!signal.aborted&&Array.isArray(json.jobs))setJobs(json.jobs);
   if(!response.ok)throw new Error(json.error||'خطا در همگام‌سازی تاریخچه');
-  if(!signal.aborted)setJobs(json.jobs||[]);
   return {jobs:json.jobs||[],idle:json.idle===true};
  },[]);
  useEffect(()=>{
@@ -58,6 +67,7 @@ export default function HistorySyncPanel({onRefresh}){
   }catch(e){if(!signal.aborted)setError(e.message);}
   finally{operation.current=null;if(!signal.aborted)setRunning(false);}
  }
+ const visibleError=error||jobs.find(job=>job.status==='error')?.lastErrorCode;
  const complete=jobs.length>0&&jobs.every(x=>x.status==='complete');
  return <div className={styles.panel}>
   <div className={styles.header}>
@@ -65,14 +75,14 @@ export default function HistorySyncPanel({onRefresh}){
    <div><strong>حافظهٔ مکالمات سیما</strong><p>بازخوانی پیام‌های قدیمی و استخراج نیازها از تمام مکالمات قابل‌دسترسی</p></div>
    {complete?<span className={styles.done}><CheckCircle2 size={14}/> تکمیل</span>:running?<span className={styles.live}><RefreshCw size={14}/> در حال همگام‌سازی</span>:null}
   </div>
-  <div className={styles.metrics}><span>گفت‌وگوهای بررسی‌شده <b>{sum(jobs,'completedConversations').toLocaleString('fa-IR')}</b></span><span>پیام‌های دریافت‌شده <b>{sum(jobs,'importedMessages').toLocaleString('fa-IR')}</b></span><span>حساب‌های اجتماعی <b>{jobs.length.toLocaleString('fa-IR')}</b></span></div>
+  <div className={styles.metrics}><span>گفت‌وگوهای بررسی‌شده <b>{sum(jobs,'completedConversations').toLocaleString('fa-IR')}</b></span><span>پیام‌های بررسی‌شده <b>{sum(jobs,'importedMessages').toLocaleString('fa-IR')}</b></span><span>حساب‌های اجتماعی <b>{jobs.length.toLocaleString('fa-IR')}</b></span></div>
   <div className={styles.actions}>
    <button type="button" disabled={running||loading||learning} onClick={restart}><RefreshCw size={15}/> {historyWorkPending(jobs)?'ادامهٔ همگام‌سازی':complete?'بازخوانی دوبارهٔ تاریخچه':'شروع همگام‌سازی تاریخچه'}</button>
    <button type="button" disabled={running||learning} onClick={train}><Sparkles size={15}/> یادگیری از چت‌ها</button>
   </div>
   {result&&<p className={styles.result}>تحلیل {result.messagesAnalyzed.toLocaleString('fa-IR')} پیام · {result.phoneUpdates.toLocaleString('fa-IR')} شمارهٔ تأییدشده از متن · {result.newFields.toLocaleString('fa-IR')} فیلد جدید · {result.extractions.toLocaleString('fa-IR')} مقدار پیشنهادی برای بررسی</p>}
   {notice&&<p role="status">{notice}</p>}
-  {error&&<p role="alert" className={styles.error}><AlertCircle size={14}/> {error==='no_social_accounts_in_profile'?'ابتدا اینستاگرام کسب‌وکار را در بخش «اتصال‌ها» وصل کنید.':error==='social_account_reconnect_required'?'ابتدا حساب را در بخش «اتصال‌ها» دوباره متصل کنید.':error==='zernio_messages_permission_required'?'کلید Zernio باید مجوز Messages داشته باشد.':error}</p>}
+  {visibleError&&<p role="alert" className={styles.error}><AlertCircle size={14}/> {historyErrors[visibleError]||(visibleError==='no_social_accounts_in_profile'?'ابتدا اینستاگرام کسب‌وکار را در بخش «اتصال‌ها» وصل کنید.':visibleError==='social_account_reconnect_required'?'ابتدا حساب را در بخش «اتصال‌ها» دوباره متصل کنید.':visibleError==='zernio_messages_permission_required'?'کلید Zernio باید مجوز Messages داشته باشد.':'همگام‌سازی متوقف شد. وضعیت اتصال را بررسی کنید و دوباره تلاش کنید.')}</p>}
   <small>پیام‌های قدیمی تا سقف قابل‌دسترسی Zernio بارگذاری می‌شوند. فیلدهای یادگرفته‌شده با شواهد پیام ساخته می‌شوند؛ اطلاعات نامطمئن در بخش «اطلاعات جدید» برای بررسی قرار می‌گیرند.</small>
  </div>;
 }

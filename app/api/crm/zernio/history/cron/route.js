@@ -1,7 +1,7 @@
 import {NextResponse} from 'next/server';
 import {timingSafeEqual} from 'node:crypto';
 import {serverDatabase} from '../../../../../../lib/crm/instagram';
-import {nextHistoryPage} from '../../../../../../lib/crm/zernio-history.mjs';
+import {verifyHistoryAccess,nextHistoryPage} from '../../../../../../lib/crm/zernio-history.mjs';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -36,7 +36,7 @@ async function bootstrap(db){
    if(!writeError)added++;
   }else if(existing.status==='complete'&&existing.completed_at&&Date.now()-Date.parse(existing.completed_at)>12*3600000&&Date.now()-Date.parse(existing.started_at)<7*86400000){
    // Meta history replays can be delayed; repeat sweep during first week.
-   await db.from('crm_zernio_history_jobs').update({status:'queued',conversation_cursor:null,conversation_queue:[],queue_index:0,current_conversation:null,current_participant:{},message_cursor:null,next_conversation_cursor:null,completed_conversations:0,imported_messages:0,completed_at:null}).eq('tenant_id',e.tenant_id).eq('account_id',e.account_id).eq('status','complete');
+   await db.from('crm_zernio_history_jobs').update({status:'queued',conversation_cursor:null,conversation_cursor_history:[],message_cursor_history:[],conversation_queue:[],queue_index:0,current_conversation:null,current_participant:{},message_cursor:null,next_conversation_cursor:null,completed_conversations:0,imported_messages:0,completed_at:null}).eq('tenant_id',e.tenant_id).eq('account_id',e.account_id).eq('status','complete');
   }else if(existing.status==='error'&&existing.errors<5&&(!existing.last_run_at||Date.now()-Date.parse(existing.last_run_at)>30*60000)){
    await db.from('crm_zernio_history_jobs').update({status:'queued',last_error_code:null}).eq('tenant_id',e.tenant_id).eq('account_id',e.account_id).eq('status','error');
   }
@@ -45,6 +45,7 @@ async function bootstrap(db){
 }
 export async function GET(request){
  if(!permitted(request))return new Response('Unauthorized',{status:401});
+ if(process.env.ZERNIO_CONNECT_ENABLED!=='true')return api({error:'history_not_enabled'},503);
  const db=serverDatabase();let done=0,inserted=0,failed=0;
  try{
   const added=await bootstrap(db);
@@ -53,6 +54,7 @@ export async function GET(request){
    if(error)throw error;
    if(!job)break;
    try{
+    await verifyHistoryAccess(db,job);
     const result=await nextHistoryPage(job);
     if(result.events?.length){
      const write=await db.from('crm_zernio_events').upsert(result.events,{onConflict:'event_id',ignoreDuplicates:true});
@@ -66,7 +68,7 @@ export async function GET(request){
    }catch(e){
     const code=typeof e?.code==='string'&&e.code.length<70?e.code:'HISTORY_WORKER_FAILED';
     await db.from('crm_zernio_history_jobs').update({status:'error',errors:job.errors+1,last_error_code:code,last_run_at:new Date().toISOString(),lease_token:null,lease_until:null}).eq('tenant_id',job.tenant_id).eq('account_id',job.account_id).eq('lease_token',job.lease_token);
-    failed++;break;
+    failed++;
    }
   }
   if(inserted){const {error}=await db.rpc('crm_zernio_process_batch',{p_limit:160});if(error)console.error('SIMA Zernio ingestion queue pending',{code:error.code});}
