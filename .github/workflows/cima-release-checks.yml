@@ -214,3 +214,13 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/cima-subscription-read-gate.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261207_cima_evidence_immutable.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/cima-evidence-immutable.sql
+
+      - name: Verify history cursor migration on the history schema
+        run: |
+          psql -X -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261019_zernio_history_jobs.sql \
+            -f supabase/migrations/20261019_zernio_history_lease.sql \
+            -f supabase/migrations/20261019_zernio_history_cron_claim.sql \
+            -f supabase/migrations/20261208_cima_history_cursor_guard.sql \
+            -f supabase/migrations/20261208_cima_history_cursor_guard.sql
+          psql -X -v ON_ERROR_STOP=1 -Atc "select count(*) from information_schema.columns where table_schema='public' and table_name='crm_zernio_history_jobs' and column_name in ('conversation_cursor_history','message_cursor_history') and is_nullable='NO'" | grep -qx 2
