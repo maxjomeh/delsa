@@ -9,7 +9,8 @@
       "fix/cima-history-response-validation": false,
       "fix/cima-history-targeted-retry": false,
       "fix/cima-release-reuse-rebased": false,
-      "fix/cima-history-terminal-state": false
+      "fix/cima-history-terminal-state": false,
+      "fix/cima-receipt-validation": false
     }
   }
 }

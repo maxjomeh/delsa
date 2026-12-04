@@ -41,3 +41,38 @@ test('ambiguous upstream failures still stay unknown with a single request', asy
   assert.deepEqual(result,{status:'unknown',providerMessageId:null,errorCode:'platform_api_error:instagram:2'});
   assert.equal(calls,1);
 });
+
+ test('blank, padded and control-character receipts remain unknown without retry', async () => {
+  for (const receipt of [' ', ' id ', 'id\nnext', '', '\t']) {
+    let calls=0;
+    const result=await dispatchClaimed(async()=>{calls++;return {success:true,data:{messageId:receipt}};},{conversation_id:'thread'},'outbox-id');
+    assert.deepEqual(result,{status:'unknown',providerMessageId:null,errorCode:'unverified_provider_acknowledgment'});
+    assert.equal(calls,1);
+  }
+  const valid=await dispatchClaimed(async()=>({success:true,data:{messageId:'valid-id'}}),{conversation_id:'thread'},'outbox-id');
+  assert.equal(valid.status,'accepted');
+ });
+
+test('ambiguous receipt fields cannot turn an uncertain outcome into acceptance', async () => {
+ for (const data of [
+  {messageId:'a',messageIds:['a','b']},
+  {messageId:'a',messageIds:['b']},
+  {messageId:null,messageIds:['a']},
+  {messageId:'a',messageIds:[]},
+  {messageId:'a',messageIds:'a'},
+  {messageId:'a',partialFailure:{part:'text'}}
+ ]) {
+  let calls=0;
+  const response=await dispatchClaimed(async (_method,_path,options)=>{
+   calls++;
+   assert.equal(options.idempotencyKey,'outbox-id');
+   return {success:true,data};
+  },{conversation_id:'thread'},'outbox-id');
+  assert.deepEqual(response,{status:'unknown',providerMessageId:null,errorCode:'unverified_provider_acknowledgment'});
+  assert.equal(calls,1);
+ }
+ for (const data of [{messageIds:['a']},{messageId:'a',messageIds:['a']}]) {
+  const response=await dispatchClaimed(async()=>({success:true,data}),{conversation_id:'thread'},'outbox-id');
+  assert.equal(response.providerMessageId,'a');
+ }
+});
