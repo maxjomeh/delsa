@@ -251,7 +251,11 @@ jobs:
           cat > 'app/(main)/cima-qa/acceptance/page.jsx' <<'PAGE'
           import KnowledgeWorkspace from '../../../../components/crm/KnowledgeWorkspace';
           import HistorySyncPanel from '../../../../components/crm/HistorySyncPanel';
-          export default function Page(){return <main dir="rtl"><KnowledgeWorkspace/><HistorySyncPanel/></main>;}
+          import SimaWorkspace from '../../../../components/crm/SimaWorkspace';
+          export default async function Page({searchParams}){
+            const {workspace}=await searchParams;
+            return <main dir="rtl">{workspace==='1'?<SimaWorkspace userId="11111111-1111-4111-8111-111111111111" connection={{}}/>:<><KnowledgeWorkspace/><HistorySyncPanel/></>}</main>;
+          }
           PAGE
           npm run dev -- --hostname 127.0.0.1 --port 3971 > "$RUNNER_TEMP/cima-next.log" 2>&1 &
           server=$!

@@ -9,6 +9,11 @@ try {
   const page=await context.newPage();
   const blocked=[];
   let history='error', revision=1, approved=false;
+  const tenant='11111111-1111-4111-8111-111111111111';
+  const customerId='22222222-2222-4222-8222-222222222222';
+  let customer={id:customerId,tenant_id:tenant,name:'مشتری نمونه',status:'active',custom_fields:{}};
+  const orders=[];
+
   await context.route('**/*',async route=>{
    const request=route.request(), url=new URL(request.url());
    const method=request.method();
@@ -17,6 +22,24 @@ try {
     if(method==='OPTIONS')return route.fulfill({status:204,headers});
     if(url.pathname==='/auth/v1/signup'&&method==='POST')return route.fulfill({headers,json:{id:'fixture',aud:'authenticated',email:'synthetic@example.invalid'}});
     if(url.pathname==='/auth/v1/token'&&method==='POST')return route.fulfill({headers,status:400,json:{code:'invalid_credentials',msg:'Synthetic sign-in rejected'}});
+    if(url.pathname==='/rest/v1/rpc/crm_information_queue'&&method==='POST')return route.fulfill({headers,json:[]});
+    if(url.pathname==='/rest/v1/crm_customers'&&method==='PATCH'){
+     assert.equal(url.searchParams.get('id'),'eq.'+customerId);
+     assert.equal(url.searchParams.get('tenant_id'),'eq.'+tenant);
+     customer={...customer,...request.postDataJSON()};
+     return route.fulfill({headers,json:{id:customerId}});
+    }
+    if(url.pathname==='/rest/v1/crm_orders'&&method==='POST'){
+     const order=request.postDataJSON();
+     assert.equal(order.tenant_id,tenant);
+     assert.equal(order.customer_id,customerId);
+     assert.equal(order.amount,120000);
+     orders.push({...order,id:'fixture-order',created_at:'2026-12-03T00:00:00Z'});
+     return route.fulfill({status:201,headers,json:{id:'fixture-order'}});
+    }
+    if(url.pathname==='/rest/v1/crm_customers'&&method==='GET')return route.fulfill({headers,json:[customer]});
+    if(url.pathname==='/rest/v1/crm_orders'&&method==='GET')return route.fulfill({headers,json:orders});
+    if(method==='GET'&&/^\/rest\/v1\/crm_[a-z_]+$/.test(url.pathname))return route.fulfill({headers,json:[]});
    }
    if(url.origin===origin&&url.pathname==='/api/crm/knowledge'){
     if(url.searchParams.has('view'))return route.fulfill({json:{learning:null}});
@@ -98,6 +121,23 @@ try {
   await button('تلاش دوباره برای همگام‌سازی').click();
   await page.getByText('تکمیل',{exact:true}).waitFor();
   assert.equal(history,'complete');
+
+  await visit('/cima-qa/acceptance?workspace=1');
+  await button('مشتریان').click();
+  await page.getByRole('button',{name:/مشتری نمونه/}).first().click();
+  await button('ویرایش پرونده').click();
+  await page.getByLabel('نام مشتری').fill('مشتری نمونه ویرایش‌شده');
+  await button('ذخیره').click();
+  await page.getByText('ذخیره شد.',{exact:true}).waitFor();
+  assert.equal(customer.name,'مشتری نمونه ویرایش‌شده');
+  await button('فروش').click();
+  await page.getByRole('tab',{name:'سفارش‌ها',exact:true}).click();
+  await button('افزودن سفارش').click();
+  await page.getByLabel('شماره یا مرجع سفارش').fill('SYNTHETIC-01');
+  await page.getByLabel('مبلغ نهایی / تومان').fill('120000');
+  await button('ذخیره').click();
+  await page.getByText('SYNTHETIC-01',{exact:true}).waitFor();
+  assert.equal(orders.length,1);
 
   await visit('/cima-qa/human-copilot');
   await button('ثبت اصلاح برای یادگیری').click();
