@@ -35,6 +35,11 @@ if ! jq -e '.autoAssignCustomDomains == false' <<<"$project" >/dev/null; then
   exit 1
 fi
 
+if [[ -n "${CIMA_EXISTING_DEPLOYMENT_ID:-}" ]]; then
+  deployment_id="$CIMA_EXISTING_DEPLOYMENT_ID"
+  [[ "$deployment_id" =~ ^dpl_[a-zA-Z0-9]+$ ]]
+  printf 'Inspecting existing deployment %s; no new build requested.\n' "$deployment_id"
+else
 payload=$(jq -n --arg project "$VERCEL_PROJECT_ID" --arg sha "$GITHUB_SHA" \
   --arg ref "${GITHUB_REF#refs/heads/}" '
   {name:"delsa",project:$project,target:"production",autoAssignCustomDomains:false,
@@ -52,6 +57,7 @@ fi
 deployment_id=$(jq -er .id "$response_dir/create.json")
 [[ "$deployment_id" =~ ^dpl_[a-zA-Z0-9]+$ ]]
 printf 'Vercel accepted staged deployment %s.\n' "$deployment_id"
+fi
 
 for attempt in {1..60}; do
   deployment=$(vercel_api "v13/deployments/$deployment_id")
