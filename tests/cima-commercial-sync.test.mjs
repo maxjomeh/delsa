@@ -90,3 +90,11 @@ test('history retry preserves completed accounts even when another account has p
  const route=readFileSync('app/api/crm/zernio/history/route.js','utf8');
  assert.match(route,/if\(body.action==='retry'&&existing\?\.status!=='error'\)continue;/);
 });
+
+ test('failed or missing history jobs never report successful completion',async()=>{
+ const step=async()=>({jobs:[{status:'error'}],idle:true});
+ assert.equal((await stepHistorySync(queued,step)).state,'failed');
+ assert.equal((await stepHistorySync([{status:'complete'},{status:'error'}],step)).state,'failed');
+ assert.equal((await stepHistorySync([],step)).state,'unavailable');
+ assert.equal((await stepHistorySync([{status:'unknown'}],step)).state,'unavailable');
+ });

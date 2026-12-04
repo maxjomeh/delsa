@@ -27,8 +27,9 @@ export default function HistorySyncPanel({onRefresh}){
  const fetcher=useCallback(async(action,signal)=>{
   const response=await fetch('/api/crm/zernio/history',action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action}),cache:'no-store',signal}:{cache:'no-store',signal});
   const json=await response.json();
-  if(!signal.aborted&&Array.isArray(json.jobs))setJobs(json.jobs);
+  if(!signal.aborted&&Array.isArray(json.jobs)&&json.jobs.every(job=>['queued','running','complete','error'].includes(job?.status)))setJobs(json.jobs);
   if(!response.ok)throw new Error(json.error||'خطا در همگام‌سازی تاریخچه');
+  if(!Array.isArray(json.jobs)||json.jobs.some(job=>!['queued','running','complete','error'].includes(job?.status)))throw new Error('HISTORY_STATUS_INVALID');
   return {jobs:json.jobs||[],idle:json.idle===true};
  },[]);
  useEffect(()=>{
@@ -62,6 +63,8 @@ export default function HistorySyncPanel({onRefresh}){
    const initial=action&&historyStartAction(snapshot.jobs)===action?await fetcher(action,signal):snapshot;
    const report=await stepHistorySync(initial.jobs,()=>fetcher('step',signal),{signal});
    if(!signal.aborted){
+    if(report.state==='failed')setError(report.jobs.find(job=>job.status==='error')?.lastErrorCode||'HISTORY_STEP_FAILED');
+    if(report.state==='unavailable')setError('HISTORY_STATUS_INVALID');
     if(report.state==='leased')setNotice('همگام‌سازی در جریان است. کمی بعد وضعیت را دوباره بررسی کنید.');
     if(report.state==='paused')setNotice('بخشی از تاریخچه بررسی شد. برای ادامه دوباره دکمه را بزنید.');
     await onRefreshRef.current?.();
