@@ -30,6 +30,7 @@ test('reconnect and inactive provider flags take precedence over a stale connect
  assert.equal(publicAccount(account,profile).connected,true);
  assert.equal(publicAccount({...account,isActive:false},profile).connected,false);
  assert.equal(publicAccount({...account,isActive:true,needsReconnect:true},profile).connected,false);
+ assert.equal(publicAccount({...account,isActive:true,needsReconnection:true},profile).needsReconnect,true);
  assert.equal(publicAccount(account,id),null);
 });
 
@@ -62,7 +63,7 @@ test('owner-approved reply preflight refuses a sender that must reconnect before
   '../../../../../lib/crm/instagram':{serverDatabase:()=>db},
   '../../../../../lib/crm/zernio.mjs':{profileIdValid,publicAccount,zernioRequest:async method=>{
    providerCalls++;assert.equal(method,'GET');
-   return {accounts:[{_id:account,profileId:profile,platform:'instagram',isActive:true,needsReconnect:true}]};
+   return {accounts:[{_id:account,profileId:profile,platform:'instagram',isActive:true,needsReconnection:true}]};
   }}
  };
  const module={exports:{}};

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {crmSubscription,connectionState,connectionRecovery} from '../lib/crm/commercial-readiness.mjs';
+import {crmSubscription,connectionState,connectionRecovery,readCrmEntitlement} from '../lib/crm/commercial-readiness.mjs';
 
 const start='2026-12-01T10:00:00Z',end='2026-12-03T10:00:00Z';
 const plan={store_products:{service_code:'crm'},starts_at:start,expires_at:end};
@@ -33,4 +33,17 @@ test('subscription cards distinguish scheduled activation, final-day access and 
  assert.equal(subscriptionPeriod(plan,Date.parse(end)-1),'active');
  assert.equal(subscriptionPeriod(plan,Date.parse(end)),'expired');
  assert.equal(subscriptionPeriod({...plan,expires_at:'invalid'},Date.parse(end)),'unavailable');
+});
+
+test('renewal restores CRM access only after a successful entitlement check',async()=>{
+ const results=[{data:false},new Error('offline'),{data:true,error:{message:'failure'}},{data:true}];
+ const db={rpc:async name=>{
+  assert.equal(name,'has_active_crm');
+  const result=results.shift();
+  if(result instanceof Error)throw result;
+  return result;
+ }};
+ for(const expected of ['denied','unavailable','unavailable','active']){
+  assert.equal(await readCrmEntitlement(db),expected);
+ }
 });
