@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {stepHistorySync} from '../lib/crm/history-sync-client.mjs';
+import {historyStartAction,stepHistorySync} from '../lib/crm/history-sync-client.mjs';
 import {publicAccount} from '../lib/crm/zernio.mjs';
 
 const queued=[{status:'queued'}];
@@ -79,4 +79,14 @@ test('owner-approved reply preflight refuses a sender that must reconnect before
  assert.equal(result.body.error,'instagram_sender_not_connected');
  assert.equal(providerCalls,1);
  assert.equal(prepareCalls,0);
+});
+
+
+test('history retry preserves completed accounts even when another account has pending work',()=>{
+ const complete={status:'complete'},error={status:'error'};
+ assert.equal(historyStartAction([complete,error,...queued]),'retry');
+ assert.equal(historyStartAction([complete,...queued]),null);
+ assert.equal(historyStartAction([complete]),'start');
+ const route=readFileSync('app/api/crm/zernio/history/route.js','utf8');
+ assert.match(route,/if\(body.action==='retry'&&existing\?\.status!=='error'\)continue;/);
 });
