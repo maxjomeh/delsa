@@ -2,10 +2,8 @@
 
 import type { PointerEvent, ReactNode } from 'react';
 import { Activity, CreditCard, Layers3, MessageCircle, RefreshCw, ShoppingBag, Sparkles, UserRound } from 'lucide-react';
-import Reveal from './Reveal';
 import { useI18n } from '../i18n/I18nProvider';
 import { tx } from '../../lib/i18n/config';
-import TiltCard from './TiltCard';
 import CustomerAvatar from './CustomerAvatar';
 
 function spot(e: PointerEvent<HTMLElement>) {
@@ -90,19 +88,17 @@ export default function Bento() {
   const features = makeFeatures(t);
   return (
     <div className="hx-bento">
-      {features.map((f, i) => (
-        <Reveal key={f.title} delay={(i % 3) * 0.08} className={f.wide ? 'hx-card-wrap s2' : 'hx-card-wrap'}>
-          <TiltCard as="article" className={'hx-card' + (f.wide ? ' s2' : '')} onPointerMove={spot} style={{ height: '100%' }}>
+      {features.map((f) => (
+        <div key={f.title} className={f.wide ? 'hx-card-wrap s2' : 'hx-card-wrap'}>
+          <article className={'hx-card' + (f.wide ? ' s2' : '')} onPointerMove={spot}>
+            <h3 className="landing-feature-title">
+              <span aria-hidden="true">{f.icon}</span>
+              {f.title}
+            </h3>
             <div className="hx-vis" aria-hidden="true">{f.visual}</div>
-            <div>
-              <h3 style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                <span style={{ color: 'var(--ortxt)', display: 'inline-flex' }}>{f.icon}</span>
-                {f.title}
-              </h3>
-              <p>{f.copy}</p>
-            </div>
-          </TiltCard>
-        </Reveal>
+            <p>{f.copy}</p>
+          </article>
+        </div>
       ))}
     </div>
   );

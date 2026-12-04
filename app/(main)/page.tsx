@@ -11,7 +11,6 @@ import SiteFooter from '../../components/home/SiteFooter';
 import Hero from '../../components/home/Hero';
 import Marquee from '../../components/home/Marquee';
 import Stats from '../../components/home/Stats';
-import Reveal from '../../components/home/Reveal';
 import Bento from '../../components/home/Bento';
 import Steps from '../../components/home/Steps';
 import ChannelOrbit from '../../components/home/ChannelOrbit';
@@ -38,21 +37,24 @@ export default async function Home() {
         <main>
           <Hero />
 
-          <div className="hx-marquee-sec">
+          <div className="hx-marquee-sec hx-wrap">
             <p className="hx-marquee-label">{t('یک پنل برای همهٔ پیام‌رسان‌های مشتری‌هایت')}</p>
             <Marquee />
           </div>
 
-          <section id="cima" className="hx-sec">
+          <section id="cima" className="hx-sec landing-cima">
             <div className="hx-wrap">
-              <Reveal className="hx-center hx-cima-head">
-                <span className="hx-eyebrow"><i /> CIMA · Customer Intelligence &amp; Messaging Assistant</span>
-                <h2 className="hx-h2">{t('CRM دلسا؛ از مکالمه')}<br /><span className="hx-grad">{t('تا مدیریت فروش.')}</span></h2>
+              <div className="hx-center hx-cima-head landing-split-heading">
+                <div><span className="hx-eyebrow"><i /> CIMA · Customer Intelligence &amp; Messaging Assistant</span>
+                <h2 className="hx-h2">{t('CRM دلسا؛ از مکالمه')}<br /><span className="hx-grad">{t('تا مدیریت فروش.')}</span></h2></div>
                 <p className="hx-lead">{t('CIMA گفت‌وگوی مشتری را به مسیر فروش وصل می‌کند: از شناخت نیاز و معرفی محصول تا ساخت سبد خرید، دریافت اطلاعات سفارش، پرداخت و پیگیری ارسال. سابقهٔ مشتری و وضعیت هر سفارش هم در پنل دلسا در دسترس تیم است.')}</p>
-              </Reveal>
-              <Reveal>
-                <div className="hx-frame"><CimaCustomerProfileDemo /></div>
-              </Reveal>
+              </div>
+              <div>
+                <div className="landing-profile-stage">
+                  <div className="landing-stage-light" aria-hidden="true" />
+                  <div className="hx-frame"><CimaCustomerProfileDemo /></div>
+                </div>
+              </div>
               <Bento />
               <Stats />
             </div>
@@ -60,29 +62,29 @@ export default async function Home() {
 
           <section id="how" className="hx-sec hx-steps-sec hx-alt">
             <div className="hx-wrap">
-              <Reveal className="hx-center">
+              <div className="hx-center">
                 <span className="hx-eyebrow"><i /> {t('یک مسیر پیوسته برای فروش پیام‌محور')}</span>
                 <h2 className="hx-h2">{t('از سؤال محصول')}<br /><span className="hx-grad">{t('تا کد رهگیری')}</span></h2>
                 <p className="hx-lead">{t('مکالمه، سفارش و سابقهٔ مشتری در یک مسیر کنار هم قرار می‌گیرند.')}</p>
-              </Reveal>
+              </div>
               <Steps />
             </div>
           </section>
 
           <section id="channels" className="hx-sec">
-            <div className="hx-wrap hx-ch-grid">
-              <Reveal>
+            <div className="hx-wrap hx-ch-grid landing-dock">
+              <div>
                 <span className="hx-eyebrow"><i /> {t('کانال‌های ارتباطی')}</span>
                 <h2 className="hx-h2">{t('یک پنل برای')}<br /><span className="hx-grad">{t('پیام‌رسان‌های مختلف')}</span></h2>
                 <p className="hx-lead"><BrandText text={t('طبق معرفی سیستم دلسا، اتصال اینستاگرام، واتساپ، تلگرام، بله، ایتا، روبیکا و سروش آمادهٔ استفاده است؛ گفت‌وگوها از هر مسیر در فضای مشترک مدیریت می‌شوند.')} size={19} /></p>
-              </Reveal>
-              <Reveal delay={0.12}><ChannelOrbit /></Reveal>
+              </div>
+              <div><ChannelOrbit /></div>
             </div>
           </section>
 
           <section id="apu" className="hx-sec hx-alt">
             <div className="hx-wrap hx-apu-grid">
-              <Reveal className="hx-apu-copy">
+              <div className="hx-apu-copy">
                 <span className="hx-eyebrow"><i /> {t('یک محصول دیگر دلسا · APU')}</span>
                 <h2 className="hx-h2">{t('قیمت‌ها را')}<br /><span className="hx-grad">{t('با دید باز مدیریت کن.')}</span></h2>
                 <p className="hx-lead">{t('APU قیمت محصول‌ها را با منابعی که تعریف می‌کنی مقایسه می‌کند و اختلاف‌های مهم را برای بازبینی نشان می‌دهد.')}</p>
@@ -92,25 +94,29 @@ export default async function Home() {
                   <li><span><Check size={14} /></span> {t('تأیید انسانی پیش از تغییر')}</li>
                 </ul>
                 <Link href="/signup" className="hx-link">{t('آشنایی با دلسا')} <ArrowLeft size={16} /></Link>
-              </Reveal>
-              <Reveal delay={0.1}><PriceLive /></Reveal>
+              </div>
+              <div className="landing-apu-stage">
+                <div className="landing-stage-light" aria-hidden="true" />
+                <PriceLive />
+              </div>
             </div>
           </section>
 
-          <section className="hx-sec">
-            <div className="hx-wrap">
-              <Reveal className="hx-center">
+          <section className="hx-sec landing-faq">
+            <div className="hx-wrap landing-faq-grid">
+              <div>
                 <span className="hx-eyebrow"><i /> {t('پاسخ روشن')}</span>
                 <h2 className="hx-h2">{t('پرسش‌های')} <span className="hx-grad">CIMA</span></h2>
-              </Reveal>
+              </div>
               <Faq items={faq} />
             </div>
           </section>
 
-          <section className="hx-sec" style={{ paddingBlock: 'clamp(30px,5vw,60px) 0' }}>
+          <section className="hx-sec landing-conversion">
             <div className="hx-wrap">
-              <Reveal>
+              <div>
                 <div className="hx-cta">
+                  <div className="landing-cta-optics" aria-hidden="true" />
                   <div className="hx-cta-copy">
                     <span className="hx-eyebrow"><i /> DELSA · CIMA</span>
                     <h2>{t('هر گفت‌وگو را به')} <span className="hx-grad">{t('شناخت بهتر مشتری')}</span> {t('تبدیل کن.')}</h2>
@@ -122,7 +128,7 @@ export default async function Home() {
                   </div>
                   <Zdog3D />
                 </div>
-              </Reveal>
+              </div>
             </div>
           </section>
         </main>

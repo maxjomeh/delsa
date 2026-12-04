@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Button, Glass } from 'glisse';
 import { MessageCircle } from 'lucide-react';
 import Link from '../i18n/Link';
@@ -9,6 +9,12 @@ export function GlassRim() {
   return <Glass variant="regular" className="landing-glass-rim" aria-hidden="true" />;
 }
 
+export const LandingMenuButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(
+  function LandingMenuButton({ children, ...props }, ref) {
+    return <Button {...props} icon={children} size="lg" ref={ref} />;
+  },
+);
+
 export function LandingLink({ href, primary, children }: {
   href: string;
   primary?: boolean;
@@ -16,7 +22,7 @@ export function LandingLink({ href, primary, children }: {
 }) {
   return (
     <Link href={href} className="landing-link" data-primary={primary || undefined}>
-      {!primary && <GlassRim />}
+      <GlassRim />
       <span>{children}</span>
     </Link>
   );

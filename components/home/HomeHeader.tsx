@@ -3,7 +3,7 @@
 import Link from '../i18n/Link';
 import { useI18n } from '../i18n/I18nProvider';
 import { useEffect, useRef, useState } from 'react';
-import { GlassRim } from './LandingGlass';
+import { GlassRim, LandingMenuButton } from './LandingGlass';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { ArrowUpLeft, Menu, Sparkles, X } from 'lucide-react';
 
@@ -27,6 +27,22 @@ export default function HomeHeader({ home = true, liquid = false }: { home?: boo
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
+  const MenuControl = liquid ? LandingMenuButton : 'button';
+  const [active, setActive] = useState('');
+
+  useEffect(() => {
+    if (!liquid) return;
+    const sections = ['cima', 'how', 'channels', 'apu']
+      .map((id) => document.getElementById(id))
+      .filter((section): section is HTMLElement => section !== null);
+    const observer = new IntersectionObserver((entries) => {
+      const current = entries.find((entry) => entry.isIntersecting);
+      if (current) setActive('#' + current.target.id);
+      else setActive((previous) => entries.some((entry) => '#' + entry.target.id === previous) ? '' : previous);
+    }, { rootMargin: '-24% 0px -65% 0px' });
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [liquid]);
 
   useEffect(() => {
     if (!liquid || !open) return;
@@ -61,7 +77,7 @@ export default function HomeHeader({ home = true, liquid = false }: { home?: boo
         </Link>
         <nav className="hx-nav" aria-label={t('منوی اصلی')}>
           {links.map((l) => (
-            <Link key={l.href} href={resolve(l.href, home)} className={l.featured ? 'hx-nav-feature' : undefined}>
+            <Link key={l.href} href={resolve(l.href, home)} className={l.featured ? 'hx-nav-feature' : undefined} aria-current={liquid && active === l.href ? "location" : undefined}>
               {l.featured && <Sparkles size={16} aria-hidden="true" />}
               {l.label}
               {l.featured && !liquid && <em className="hx-new">{t('جدید')}</em>}
@@ -71,7 +87,7 @@ export default function HomeHeader({ home = true, liquid = false }: { home?: boo
         <div className="hx-header-actions">
           <Link className="hx-btn hx-btn-primary sm" href="/login"> {t('ورود به پنل')} <ArrowUpLeft size={16} />
           </Link>
-          <button
+          <MenuControl
             type="button"
             className="hx-menu-btn"
             ref={menu}
@@ -81,7 +97,7 @@ export default function HomeHeader({ home = true, liquid = false }: { home?: boo
             onClick={() => setOpen((v) => !v)}
           >
             {open ? <X size={20} /> : <Menu size={20} />}
-          </button>
+          </MenuControl>
         </div>
         <motion.span className="hx-progress" style={{ scaleX: progress }} aria-hidden="true" />
       </header>
@@ -97,13 +113,15 @@ export default function HomeHeader({ home = true, liquid = false }: { home?: boo
             transition={{ duration: liquid && reduce ? 0 : 0.22 }}
           >
             {liquid && <GlassRim />}
+            <div className={liquid ? "hx-drawer-links" : undefined} style={liquid ? undefined : { display: "contents" }}>
             {links.map((l) => (
-              <Link key={l.href} href={resolve(l.href, home)} className={l.featured ? 'hx-nav-feature' : undefined} onClick={() => setOpen(false)}>
+              <Link key={l.href} href={resolve(l.href, home)} className={l.featured ? 'hx-nav-feature' : undefined} aria-current={liquid && active === l.href ? "location" : undefined} onClick={() => setOpen(false)}>
                 {l.featured && <Sparkles size={18} aria-hidden="true" />}
                 {l.label}
                 {l.featured && !liquid && <em className="hx-new">{t('جدید')}</em>}
               </Link>
             ))}
+            </div>
             <Link className="hx-btn hx-btn-primary" href="/login" onClick={() => setOpen(false)}> {t('ورود به پنل')} <ArrowUpLeft size={16} />
             </Link>
           </motion.nav>

@@ -11,7 +11,9 @@ export default function Hero() {
 
   return (
     <section className="hx-hero" aria-labelledby="hx-title">
-      <div className="landing-horizon" aria-hidden="true" />
+      <div className="landing-horizon" aria-hidden="true">
+        <i /><i /><i />
+      </div>
       <div className="hx-wrap hx-hero-inner">
         <div className="hx-copy">
           <span className="hx-eyebrow">{t('DELSA / CIMA · CRM هوشمند')}</span>
@@ -32,23 +34,26 @@ export default function Hero() {
         </div>
 
         <figure className="hx-stage">
-          <div className="hx-device" aria-label={t('نمونهٔ نمایشی صندوق ورودی CIMA')}>
-            <AnimatedCimaInbox />
-          </div>
-          <div className="hx-chip a" aria-hidden="true">
-            <GlassRim />
-            <span className="ic"><Check size={18} /></span>
-            <span><b>{t('سفارش ۴۸۳۱ ثبت شد')}</b><small>{t('از گفت‌وگوی')} <BrandName name={t('اینستاگرام')} size={15} /></small></span>
-          </div>
-          <div className="hx-chip b" aria-hidden="true">
-            <GlassRim />
-            <span className="ic"><Flag size={17} /></span>
-            <span><b>{t('نیازمند بررسی انسانی')}</b><small>{t('تأیید پیش از پاسخ نهایی')}</small></span>
-          </div>
-          <div className="hx-chip c" aria-hidden="true">
-            <GlassRim />
-            <span className="ic"><CreditCard size={17} /></span>
-            <span><b>{t('فیش به سفارش وصل شد')}</b><small>{t('پیگیری پرداخت')}</small></span>
+          <div className="landing-inbox-stage">
+          <div className="landing-stage-light" aria-hidden="true" />
+            <div className="hx-device" aria-label={t('نمونهٔ نمایشی صندوق ورودی CIMA')}>
+              <AnimatedCimaInbox keyboardScroll />
+            </div>
+            <div className="hx-chip a" aria-hidden="true">
+              <GlassRim />
+              <span className="ic"><Check size={18} /></span>
+              <span><b>{t('سفارش ۴۸۳۱ ثبت شد')}</b><small>{t('از گفت‌وگوی')} <BrandName name={t('اینستاگرام')} size={15} /></small></span>
+            </div>
+            <div className="hx-chip b" aria-hidden="true">
+              <GlassRim />
+              <span className="ic"><Flag size={17} /></span>
+              <span><b>{t('نیازمند بررسی انسانی')}</b><small>{t('تأیید پیش از پاسخ نهایی')}</small></span>
+            </div>
+            <div className="hx-chip c" aria-hidden="true">
+              <GlassRim />
+              <span className="ic"><CreditCard size={17} /></span>
+              <span><b>{t('فیش به سفارش وصل شد')}</b><small>{t('پیگیری پرداخت')}</small></span>
+            </div>
           </div>
           <figcaption className="hx-demo-note">{t('نمونهٔ نمایشی از رابط CIMA؛ مکالمه‌ها واقعی نیستند.')}</figcaption>
         </figure>
