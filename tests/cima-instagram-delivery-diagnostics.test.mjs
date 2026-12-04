@@ -52,3 +52,27 @@ test('ambiguous upstream failures still stay unknown with a single request', asy
   const valid=await dispatchClaimed(async()=>({success:true,data:{messageId:'valid-id'}}),{conversation_id:'thread'},'outbox-id');
   assert.equal(valid.status,'accepted');
  });
+
+test('ambiguous receipt fields cannot turn an uncertain outcome into acceptance', async () => {
+ for (const data of [
+  {messageId:'a',messageIds:['a','b']},
+  {messageId:'a',messageIds:['b']},
+  {messageId:null,messageIds:['a']},
+  {messageId:'a',messageIds:[]},
+  {messageId:'a',messageIds:'a'},
+  {messageId:'a',partialFailure:{part:'text'}}
+ ]) {
+  let calls=0;
+  const response=await dispatchClaimed(async (_method,_path,options)=>{
+   calls++;
+   assert.equal(options.idempotencyKey,'outbox-id');
+   return {success:true,data};
+  },{conversation_id:'thread'},'outbox-id');
+  assert.deepEqual(response,{status:'unknown',providerMessageId:null,errorCode:'unverified_provider_acknowledgment'});
+  assert.equal(calls,1);
+ }
+ for (const data of [{messageIds:['a']},{messageId:'a',messageIds:['a']}]) {
+  const response=await dispatchClaimed(async()=>({success:true,data}),{conversation_id:'thread'},'outbox-id');
+  assert.equal(response.providerMessageId,'a');
+ }
+});
