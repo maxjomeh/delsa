@@ -76,6 +76,12 @@ html[data-theme=light] body:has(.hx.landing) :is(.visitor-chat-root,.theme-toggl
 }
 
 html[data-theme=light] .hx.landing {
+  --bg: var(--landing-page);
+  --card: var(--landing-panel);
+  --ink: var(--landing-ink);
+  --mute: var(--landing-muted);
+  --line2: var(--landing-line);
+  --orsoft: var(--landing-selection);
   --bg2: #e7effe;
   --card2: #e9f0fd;
   --dim: #465e7d;
