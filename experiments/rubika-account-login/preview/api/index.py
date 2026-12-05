@@ -102,7 +102,8 @@ class handler(BaseHTTPRequestHandler):
             return None
         return secret
 
-    def render(self, message="", state=""):
+    def render(self, secret, message="", state=""):
+        form_token = seal_state(secret, ['rubika-form-v1'])
         label = "کد ورود روبیکا" if state else "شمارهٔ حساب آزمایشی"
         action = "verify" if state else "request"
         body = f"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
@@ -111,6 +112,7 @@ class handler(BaseHTTPRequestHandler):
 <p role="status">{html.escape(message)}</p>
 <form method="post">
 <input type="hidden" name="action" value="{action}">
+<input type="hidden" name="form_token" value="{form_token}">
 <input type="hidden" name="state" value="{html.escape(state, quote=True)}">
 <label>{label}<input required type="password" name="value" autocomplete="off"></label>
 <button>ادامه</button></form></html>"""
@@ -123,14 +125,15 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body.encode())
 
     def do_GET(self):
-        if self.authenticate():
-            self.render()
+        secret = self.authenticate()
+        if secret:
+            self.render(secret)
 
     def do_POST(self):
         secret = self.authenticate()
         if not secret:
             return
-        if self.headers.get("Origin") != "https://" + (os.environ.get("RUBIKA_TEST_HOST") or os.environ.get("VERCEL_URL", "")):
+        if self.headers.get("Sec-Fetch-Site") == "cross-site":
             self.send_error(403)
             return
         try:
@@ -138,7 +141,14 @@ class handler(BaseHTTPRequestHandler):
             if not 0 < length <= 2048:
                 self.send_error(400)
                 return
-            values = parse_qs(self.rfile.read(length).decode(), max_num_fields=3)
+            values = parse_qs(self.rfile.read(length).decode(), max_num_fields=4)
+            try:
+                form_token = open_state(secret, values.get("form_token", [""])[0])
+            except (InvalidToken, ValueError):
+                form_token = None
+            if form_token != ["rubika-form-v1"]:
+                self.send_error(403)
+                return
             action = values.get("action", [""])[0]
             value = values.get("value", [""])[0]
             if action == "request":
@@ -150,4 +160,4 @@ class handler(BaseHTTPRequestHandler):
                 return
         except Exception:
             message, state = "پاسخ روبیکا قابل بررسی نبود.", ""
-        self.render(message, state)
+        self.render(secret, message, state)
