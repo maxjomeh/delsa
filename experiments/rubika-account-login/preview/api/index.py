@@ -80,60 +80,44 @@ async def request_code(phone, secret):
         await client.disconnect()
 
 
-async def inspect_private_history(client, username):
-    result = await client.get_object_by_username(username)
-    peer = getattr(result, "user", None)
-    if not peer:
-        return "حساب خصوصی با این نام کاربری پیدا نشد."
-    guid = getattr(peer, "user_guid", None)
-    actual_username = getattr(peer, "username", None)
-    if (not isinstance(guid, str) or not re.fullmatch(r"u0[a-zA-Z0-9]{10,60}", guid)
-            or not isinstance(actual_username, str) or actual_username.lower() != username
-            or getattr(peer, "is_bot", False)):
-        return "هویت حساب خصوصی در روبیکا تأیید نشد."
-    # Resolve a real cursor from the account's existing chat list.
+async def list_account_chats(client):
+    chats = {}
+    objects = {}
     cursor = None
     visited = set()
     for _ in range(3):
-        try:
-            page = await client.get_chats(start_id=cursor)
-        except Exception as error:
-            error.rubika_stage = "chat-list"
-            raise
-        for chat in getattr(page, "chats", None) or []:
-            if getattr(chat, "object_guid", None) != guid:
-                continue
-            last = getattr(chat, "last_message", None)
-            raw = getattr(last, "message_id", None) or getattr(chat, "last_message_id", None)
-            if raw is not None and str(raw).isdecimal() and int(raw) > 0:
-                try:
-                    response = await client.get_messages_interval(guid, str(raw))
-                except Exception as error:
-                    error.rubika_stage = "message-interval"
-                    raise
-                return count_history(response)
-        next_cursor = getattr(page, "next_start_id", None)
-        if not next_cursor or next_cursor in visited:
+        page = await client.builder("getChats", dict=True, input={"start_id": cursor} if cursor else {})
+        if not isinstance(page, dict) or not isinstance(page.get("chats"), list):
+            raise ValueError("Invalid chat list")
+        raw_objects = page.get("abs_objects") or {}
+        if isinstance(raw_objects, dict):
+            objects.update(raw_objects)
+        elif isinstance(raw_objects, list):
+            objects.update({obj.get("object_guid"): obj for obj in raw_objects if isinstance(obj, dict)})
+        for chat in page["chats"]:
+            if isinstance(chat, dict) and isinstance(chat.get("object_guid"), str):
+                chats[chat["object_guid"]] = chat
+        next_cursor = page.get("next_start_id")
+        if not isinstance(next_cursor, (str, int)) or not next_cursor or next_cursor in visited:
+            cursor = None
             break
         visited.add(next_cursor)
         cursor = next_cursor
-    return "این چت یا شناسهٔ آخرین پیام آن در سه صفحهٔ اول فهرست چت‌ها پیدا نشد."
+    labels = []
+    for guid, chat in chats.items():
+        obj = objects.get(guid)
+        if not isinstance(obj, dict):
+            obj = {}
+        person = " ".join(obj[key] for key in ("first_name", "last_name")
+                          if isinstance(obj.get(key), str))
+        title = next((name.strip() for name in
+                      (obj.get("title"), obj.get("object_name"), person, obj.get("username"), chat.get("title"))
+                      if isinstance(name, str) and name.strip()), "گفت‌وگو")
+        labels.append(title[:120])
+    return labels, cursor is not None
 
 
-def count_history(response):
-    messages = getattr(response, "messages", None)
-    if not isinstance(messages, list):
-        return "روبیکا فهرست تاریخچهٔ این چت را برنگرداند."
-    count = sum(bool(getattr(message, "message_id", None)) for message in messages[:10])
-    if count == 0:
-        return "روبیکا برای این چت هیچ پیامی برنگرداند."
-    return f"خواندن تاریخچه موفق بود. تعداد پیام‌های خوانده‌شده: {count}."
-
-
-async def verify_and_lookup(code, secret, sealed, history_username=""):
-    history_username = history_username.strip().lstrip("@").lower()
-    if not re.fullmatch(r"[a-z0-9_]{3,48}", history_username) or history_username == "botfather":
-        return "نام کاربری حساب آزمایشی طرف مقابل را وارد کنید.", sealed
+async def verify_and_lookup(code, secret, sealed):
     code = code.translate(DIGITS).strip()
     if not re.fullmatch(r"[0-9]{4,8}", code):
         return "کد تأیید معتبر وارد کنید.", sealed
@@ -157,8 +141,12 @@ async def verify_and_lookup(code, secret, sealed, history_username=""):
         client.import_key = pkcs1_15.new(RSA.import_key(private_key.encode()))
         stage = "register-device"
         await client.register_device(device_model="Delsa Rubika Test")
-        stage = "private-history"
-        return await inspect_private_history(client, history_username), ""
+        stage = "chat-list"
+        labels, more = await list_account_chats(client)
+        status = f"ورود موفق بود. تعداد گفتگوهای دریافت‌شده: {len(labels)}."
+        if more:
+            status += " فهرست به سه صفحهٔ اول محدود است."
+        return status, "", labels
     except Exception as error:
         error.rubika_stage = getattr(error, "rubika_stage", stage)
         raise
@@ -185,21 +173,22 @@ class handler(BaseHTTPRequestHandler):
             return None
         return secret
 
-    def render(self, secret, message="", state=""):
+    def render(self, secret, message="", state="", chats=None):
         form_token = seal_state(secret, ['rubika-form-v1'])
         label = "کد ورود روبیکا" if state else "شمارهٔ حساب آزمایشی"
         action = "verify" if state else "request"
-        consent = '<label>نام کاربری حساب آزمایشی طرف مقابل<input required name="history_username" maxlength="49" autocomplete="off"></label>' if state else ""
+        chat_list = "" if chats is None else "<h2>گفت‌وگوهای روبیکا</h2><ul>" + "".join(
+            f"<li>{html.escape(label)}</li>" for label in chats) + "</ul>"
         body = f"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
-<title>تست تاریخچهٔ روبیکا</title><h1>تست ورود روبیکا</h1>
-<p>با حساب آزمایشی وارد شوید و نام کاربری یک نفر را که قبلاً با او چت کرده‌اید وارد کنید. فرم فقط تعداد پیام‌های برگشتی را نمایش می‌دهد.</p>
-<p role="status">{html.escape(message)}</p>
+<title>گفت‌وگوهای روبیکا</title><h1>تست ورود روبیکا</h1>
+<p>با حساب آزمایشی وارد شوید. پس از ورود، فهرست گفتگوها نمایش داده می‌شود.</p>
+<p role="status">{html.escape(message)}</p>{chat_list}
 <form method="post">
 <input type="hidden" name="action" value="{action}">
 <input type="hidden" name="form_token" value="{form_token}">
 <input type="hidden" name="state" value="{html.escape(state, quote=True)}">
 <label>{label}<input required type="password" name="value" autocomplete="off"></label>
-{consent}<button>ادامه</button></form></html>"""
+<button>ادامه</button></form></html>"""
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -230,6 +219,7 @@ class handler(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         action = ""
+        chats = None
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 2048:
@@ -248,8 +238,10 @@ class handler(BaseHTTPRequestHandler):
             if action == "request":
                 message, state = asyncio.run(request_code(value, secret))
             elif action == "verify":
-                message, state = asyncio.run(verify_and_lookup(value, secret, values.get("state", [""])[0],
-                    history_username=values.get("history_username", [""])[0]))
+                outcome = asyncio.run(verify_and_lookup(value, secret, values.get("state", [""])[0]))
+                message, state = outcome[:2]
+                if len(outcome) == 3:
+                    chats = outcome[2]
             else:
                 self.send_error(400)
                 return
@@ -260,4 +252,4 @@ class handler(BaseHTTPRequestHandler):
                               "stage":getattr(error,"rubika_stage",None),
                               "errorType":type(error).__name__}),flush=True)
             message, state = f"پاسخ روبیکا قابل بررسی نبود. کد پیگیری: {reference}", ""
-        self.render(secret, message, state)
+        self.render(secret, message, state, chats)
