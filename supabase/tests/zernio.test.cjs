@@ -74,7 +74,7 @@ test('all 25 selected CRM events can normalize with official account context or 
 });
 
 
-test('customer connects Instagram in one click without supplying a profile or provider API key',()=>{
+test('customer connects Instagram or WhatsApp in one click without supplying a profile or provider API key',()=>{
  const {readFileSync}=require('node:fs');
  const {join}=require('node:path');
  const route=readFileSync(join(process.cwd(),'app/api/crm/zernio/route.js'),'utf8');
@@ -84,8 +84,11 @@ test('customer connects Instagram in one click without supplying a profile or pr
  assert.match(route,/if\(!entitled\)return json\(/);
  assert.match(route,/body\.action==='connect'/);
  assert.match(route,/sima_section=connections/);
- assert.match(screen,/action:'connect',platform:'instagram'/);
+ assert.match(screen,/action:'connect',platform/);
+ assert.match(route,/body\.platform!=='whatsapp'/);
+ assert.match(route,/body\.platform==='whatsapp'\?undefined:'messaging,comments'/);
  assert.doesNotMatch(screen,/action:'prepare'/);
- assert.match(workspace,/section==='connections'&&<ZernioConnection connection=\{connection\}/);
+ assert.match(workspace,/section==='connections'&&<>\s*<ZernioConnection connection=\{connection\}/);
+ assert.match(workspace,/<ZernioConnection [^>]+platform="whatsapp"/);
  assert.doesNotMatch(workspace,/<InstagramConnection\/>/);
 });

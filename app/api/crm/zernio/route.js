@@ -67,13 +67,14 @@ export async function POST(request){
  if(!enabled())return json({error:'اتصال Zernio هنوز برای دلسا فعال نشده است.'},503);
  let body;try{body=await request.json();}catch{return json({error:'درخواست معتبر نیست.'},400);}
  if(body?.action!=='prepare'&&body?.action!=='connect')return json({error:'درخواست معتبر نیست.'},400);
- if(body.action==='connect'&&!ZERNIO_PLATFORMS.includes(body.platform))return json({error:'این پلتفرم هنوز آمادهٔ اتصال نیست.'},400);
+ if(body.action==='connect'&&body.platform!=='whatsapp'&&!ZERNIO_PLATFORMS.includes(body.platform))return json({error:'این پلتفرم هنوز آمادهٔ اتصال نیست.'},400);
  try{
   const profileId=await provisionProfile(user.id);
   if(body.action==='prepare')return json({ok:true,profileReady:true,profileId});
-  const redirectUrl=new URL('/dashboard?tab=crm&sima_section=connections',new URL(request.url).origin).toString();
-  const scopes='messaging,comments';
-  const result=await zernioRequest('GET',`/v1/connect/${body.platform}`,{query:{profileId,redirect_url:redirectUrl,scopes}});
+  const redirectUrl=new URL('/dashboard?tab=crm&sima_section=connections',new URL(request.url).origin);
+  redirectUrl.searchParams.set('sima_connect',body.platform);
+  const scopes=body.platform==='whatsapp'?undefined:'messaging,comments';
+  const result=await zernioRequest('GET',`/v1/connect/${body.platform}`,{query:{profileId,redirect_url:redirectUrl.toString(),scopes}});
   const url=new URL(result.authUrl);
   if(url.protocol!=='https:'||!url.hostname||url.username||url.password)throw new Error('ZERNIO_AUTH_URL_INVALID');
   return json({url:url.toString()});
