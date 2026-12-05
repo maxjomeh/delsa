@@ -112,6 +112,29 @@ def chat_title(obj, chat):
     return None
 
 
+async def lookup_chat_titles(client, missing):
+    batches = {"u": ("getUserInfo","user_guid"), "g": ("getGroupInfo","group_guid"),
+               "c": ("getChannelInfo","channel_guid")}
+    gate = asyncio.Semaphore(3)
+
+    async def lookup(guid):
+        method = batches.get(guid[0])
+        if not method or not re.fullmatch(r"[ugc]0[a-zA-Z0-9]{10,60}", guid):
+            return guid, None
+        name, parameter = method
+        try:
+            async with gate:
+                result = await client.builder(name, dict=True, input={parameter:guid})
+            return guid, result if isinstance(result, dict) else None
+        except Exception as error:
+            print(json.dumps({"event":"rubika-individual-title-lookup-failed","method":name,
+                              "errorType":type(error).__name__}),flush=True)
+            return guid, None
+
+    return {guid: data for guid, data in await asyncio.gather(*(lookup(guid) for guid in missing))
+            if data is not None}
+
+
 async def list_account_chats(client):
     chats = {}
     objects = {}
@@ -138,8 +161,13 @@ async def list_account_chats(client):
             objects.update(collect_chat_objects(resolved))
         except Exception as error:
             print(json.dumps({"event":"rubika-chat-title-lookup-failed","errorType":type(error).__name__}),flush=True)
-    labels = [chat_title(objects.get(guid, {}), chat) or f"گفت‌وگو {index}"
+    missing = [guid for guid, chat in chats.items() if not chat_title(objects.get(guid, {}), chat)]
+    if missing:
+        objects.update(await lookup_chat_titles(client, missing))
+    labels = [chat_title(objects.get(guid, {}), chat) or f"عنوان در دسترس نیست — گفت‌وگو {index}"
               for index, (guid, chat) in enumerate(chats.items(), start=1)]
+    print(json.dumps({"event":"rubika-chat-title-result","count":len(labels),
+                      "unresolved":sum(label.startswith("عنوان در دسترس نیست") for label in labels)}),flush=True)
     return labels, cursor is not None
 
 
