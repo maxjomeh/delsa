@@ -1,0 +1,153 @@
+"""Protected, stateless Rubika login experiment for a separate preview project."""
+import asyncio
+import base64
+import hashlib
+import hmac
+import html
+import json
+import os
+import re
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import parse_qs
+
+from cryptography.fernet import Fernet, InvalidToken
+from Crypto.PublicKey import RSA
+from Crypto.Signature import pkcs1_15
+from rubpy import Client
+from rubpy.crypto import Crypto
+from rubpy.sessions import StringSession
+
+from api.transport import connect_verified, logger
+
+DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+TTL = 180
+
+
+def cipher(secret):
+    return Fernet(base64.urlsafe_b64encode(
+        hmac.digest(secret.encode(), b"delsa-rubika-test-v1", hashlib.sha256)
+    ))
+
+
+def seal_state(secret, state):
+    return cipher(secret).encrypt(json.dumps(state).encode()).decode()
+
+
+def open_state(secret, value):
+    return json.loads(cipher(secret).decrypt(value.encode(), ttl=TTL))
+
+
+async def request_code(phone, secret):
+    phone = re.sub(r"[\s()-]", "", phone.translate(DIGITS))
+    if re.fullmatch(r"09[0-9]{9}", phone):
+        phone = "98" + phone[1:]
+    phone = phone.removeprefix("+")
+    if not re.fullmatch(r"989[0-9]{9}", phone):
+        return "شمارهٔ آزمایشی معتبر وارد کنید.", ""
+    client = Client(StringSession(), logger=logger, timeout=10, max_retries=1)
+    await connect_verified(client)
+    try:
+        result = await client.send_code(phone, send_type="Internal")
+        if result.status != "OK" or not result.phone_code_hash:
+            return "روبیکا درخواست کد را تأیید نکرد.", ""
+        state = seal_state(secret, [phone, result.phone_code_hash, client.auth])
+        return "درخواست ارسال کد تأیید شد.", state
+    finally:
+        await client.disconnect()
+
+
+async def verify_and_lookup(code, secret, sealed):
+    code = code.translate(DIGITS).strip()
+    if not re.fullmatch(r"[0-9]{4,8}", code):
+        return "کد تأیید معتبر وارد کنید.", sealed
+    try:
+        phone, phone_hash, temporary_auth = open_state(secret, sealed)
+    except (InvalidToken, ValueError):
+        return "مهلت ورود پایان یافته یا درخواست معتبر نیست.", ""
+    client = Client(StringSession(), auth=temporary_auth, logger=logger, timeout=10, max_retries=1)
+    await connect_verified(client)
+    try:
+        public_key, private_key = Crypto.create_keys()
+        result = await client.sign_in(code, phone, phone_hash, public_key)
+        if result.status != "OK":
+            return "روبیکا ورود را تأیید نکرد.", ""
+        client.auth = Crypto.decrypt_RSA_OAEP(private_key, result.auth)
+        client.key = Crypto.passphrase(client.auth)
+        client.decode_auth = Crypto.decode_auth(client.auth)
+        client.import_key = pkcs1_15.new(RSA.import_key(private_key.encode()))
+        bot = await client.get_object_by_username("BotFather")
+        if getattr(bot, "user", None) or getattr(bot, "bot", None):
+            return "ورود موفق بود و جست‌وجوی BotFather یک حساب برگرداند.", ""
+        return "ورود موفق بود ولی جست‌وجوی BotFather حسابی برنگرداند.", ""
+    finally:
+        await client.disconnect()
+
+
+class handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def authenticate(self):
+        secret = os.environ.get("RUBIKA_TEST_ACCESS_SECRET", "")
+        host = os.environ.get("RUBIKA_TEST_HOST", "")
+        if len(secret) < 32 or not host or self.headers.get("Host") != host:
+            self.send_error(404)
+            return None
+        expected = "Basic " + base64.b64encode(f"admin:{secret}".encode()).decode()
+        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), expected.encode()):
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="Rubika test"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return None
+        return secret
+
+    def render(self, message="", state=""):
+        label = "کد ورود روبیکا" if state else "شمارهٔ حساب آزمایشی"
+        action = "verify" if state else "request"
+        body = f"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+<title>تست ورود روبیکا</title><h1>تست ورود روبیکا</h1>
+<p>از حساب آزمایشی استفاده کنید. این فرم فقط ورود و جست‌وجوی BotFather را تست می‌کند.</p>
+<p role="status">{html.escape(message)}</p>
+<form method="post">
+<input type="hidden" name="action" value="{action}">
+<input type="hidden" name="state" value="{html.escape(state, quote=True)}">
+<label>{label}<input required type="password" name="value" autocomplete="off"></label>
+<button>ادامه</button></form></html>"""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def do_GET(self):
+        if self.authenticate():
+            self.render()
+
+    def do_POST(self):
+        secret = self.authenticate()
+        if not secret:
+            return
+        if self.headers.get("Origin") != "https://" + os.environ["RUBIKA_TEST_HOST"]:
+            self.send_error(403)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 2048:
+                self.send_error(400)
+                return
+            values = parse_qs(self.rfile.read(length).decode(), max_num_fields=3)
+            action = values.get("action", [""])[0]
+            value = values.get("value", [""])[0]
+            if action == "request":
+                message, state = asyncio.run(request_code(value, secret))
+            elif action == "verify":
+                message, state = asyncio.run(verify_and_lookup(value, secret, values.get("state", [""])[0]))
+            else:
+                self.send_error(400)
+                return
+        except Exception:
+            message, state = "پاسخ روبیکا قابل بررسی نبود.", ""
+        self.render(message, state)
