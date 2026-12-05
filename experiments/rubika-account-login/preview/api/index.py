@@ -19,6 +19,9 @@ from rubpy.exceptions import InvalidInput
 from rubpy.sessions import StringSession
 
 from api.transport import connect_verified, logger
+from yarl import URL
+from types import SimpleNamespace
+from api.transport import require_rubika_https
 
 DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 TTL = 180
@@ -71,7 +74,7 @@ async def request_code(phone, secret):
             return "روبیکا درخواست پیامک را نامعتبر تشخیص داد. شماره باید متعلق به حساب آزمایشی فعال باشد.", ""
         if result.status != "OK" or not result.phone_code_hash:
             return "روبیکا درخواست کد را تأیید نکرد.", ""
-        state = seal_state(secret, [phone, result.phone_code_hash, client.auth])
+        state = seal_state(secret, [phone, result.phone_code_hash, client.auth, client.connection.api_url])
         return "درخواست ارسال پیامک تأیید شد.", state
     finally:
         await client.disconnect()
@@ -82,12 +85,15 @@ async def verify_and_lookup(code, secret, sealed):
     if not re.fullmatch(r"[0-9]{4,8}", code):
         return "کد تأیید معتبر وارد کنید.", sealed
     try:
-        phone, phone_hash, temporary_auth = open_state(secret, sealed)
+        phone, phone_hash, temporary_auth, endpoint = open_state(secret, sealed)
     except (InvalidToken, ValueError):
         return "مهلت ورود پایان یافته یا درخواست معتبر نیست.", ""
     client = Client(StringSession(), auth=temporary_auth, logger=logger, timeout=10, max_retries=1)
     await connect_verified(client)
+    stage = 'sign-in'
     try:
+        await require_rubika_https(None, None, SimpleNamespace(url=URL(endpoint)))
+        client.connection.api_url = endpoint
         public_key, private_key = Crypto.create_keys()
         result = await client.sign_in(code, phone, phone_hash, public_key)
         if result.status != "OK":
@@ -96,10 +102,16 @@ async def verify_and_lookup(code, secret, sealed):
         client.key = Crypto.passphrase(client.auth)
         client.decode_auth = Crypto.decode_auth(client.auth)
         client.import_key = pkcs1_15.new(RSA.import_key(private_key.encode()))
+        stage = "register-device"
+        await client.register_device(device_model="Delsa Rubika Test")
+        stage = "lookup"
         bot = await client.get_object_by_username("BotFather")
         if getattr(bot, "user", None) or getattr(bot, "bot", None):
             return "ورود موفق بود و جست‌وجوی BotFather یک حساب برگرداند.", ""
         return "ورود موفق بود ولی جست‌وجوی BotFather حسابی برنگرداند.", ""
+    except Exception as error:
+        error.rubika_stage = stage
+        raise
     finally:
         await client.disconnect()
 
@@ -193,6 +205,7 @@ class handler(BaseHTTPRequestHandler):
             reference = os.urandom(6).hex()
             print(json.dumps({"event":"rubika-preview-failure","reference":reference,
                               "action":action if action in ("request","verify") else "form",
+                              "stage":getattr(error,"rubika_stage",None),
                               "errorType":type(error).__name__}),flush=True)
             message, state = f"پاسخ روبیکا قابل بررسی نبود. کد پیگیری: {reference}", ""
         self.render(secret, message, state)
