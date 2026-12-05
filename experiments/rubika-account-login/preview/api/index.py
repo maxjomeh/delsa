@@ -37,6 +37,23 @@ def open_state(secret, value):
     return json.loads(cipher(secret).decrypt(value.encode(), ttl=TTL))
 
 
+async def network_probe():
+    client = Client(StringSession(), logger=logger, timeout=8, max_retries=1)
+    stage = "transport"
+    try:
+        await connect_verified(client)
+        stage = "discovery"
+        await client.connection.get_dcs(max_retries=1)
+        stage = "upstream"
+        async with client.connection.session.head(client.connection.api_url, allow_redirects=False) as response:
+            return {"stage": stage, "http": response.status}
+    except Exception as error:
+        return {"stage": stage, "errorType": type(error).__name__}
+    finally:
+        if hasattr(client, "connection"):
+            await client.disconnect()
+
+
 async def request_code(phone, secret):
     phone = re.sub(r"[\s()-]", "", phone.translate(DIGITS))
     if re.fullmatch(r"09[0-9]{9}", phone):
@@ -125,6 +142,15 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body.encode())
 
     def do_GET(self):
+        host = os.environ.get("RUBIKA_TEST_HOST") or os.environ.get("VERCEL_URL", "")
+        if self.path == "/api/index?network=1" and host and self.headers.get("Host") == host:
+            payload = json.dumps(asyncio.run(network_probe())).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         secret = self.authenticate()
         if secret:
             self.render(secret)
@@ -136,6 +162,7 @@ class handler(BaseHTTPRequestHandler):
         if self.headers.get("Sec-Fetch-Site") == "cross-site":
             self.send_error(403)
             return
+        action = ""
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 2048:
@@ -158,6 +185,10 @@ class handler(BaseHTTPRequestHandler):
             else:
                 self.send_error(400)
                 return
-        except Exception:
-            message, state = "پاسخ روبیکا قابل بررسی نبود.", ""
+        except Exception as error:
+            reference = os.urandom(6).hex()
+            print(json.dumps({"event":"rubika-preview-failure","reference":reference,
+                              "action":action if action in ("request","verify") else "form",
+                              "errorType":type(error).__name__}),flush=True)
+            message, state = f"پاسخ روبیکا قابل بررسی نبود. کد پیگیری: {reference}", ""
         self.render(secret, message, state)
