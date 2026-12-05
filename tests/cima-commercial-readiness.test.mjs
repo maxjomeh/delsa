@@ -47,3 +47,13 @@ test('renewal restores CRM access only after a successful entitlement check',asy
   assert.equal(await readCrmEntitlement(db),expected);
  }
 });
+
+test('WhatsApp connections and reconnects are independent of Instagram',()=>{
+ const instagram={platform:'instagram',connected:true};
+ const whatsapp={platform:'whatsapp',connected:true};
+ const state=(accounts,platform)=>connectionState({data:{enabled:true,entitled:true,accounts}},platform);
+ assert.equal(state([whatsapp]),'first');
+ assert.equal(state([instagram],'whatsapp'),'first');
+ assert.equal(state([instagram,whatsapp],'whatsapp'),'connected');
+ assert.equal(state([instagram,{...whatsapp,needsReconnect:true}],'whatsapp'),'reconnect');
+});
