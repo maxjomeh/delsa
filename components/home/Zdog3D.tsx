@@ -19,8 +19,8 @@ export default function Zdog3D() {
       const Zdog = (await import('zdog')).default as any;
       if (cancelled) return;
       let swaying = true;
-      const orange = '#ff5a1f';
-      const cream = '#fbf7ef';
+      const blue = '#8ca9ff';
+      const cream = '#172958';
       const illo = new Zdog.Illustration({
         element: canvas,
         zoom: 1.12,
@@ -31,18 +31,18 @@ export default function Zdog3D() {
 
       // chat bubble: front + back slabs give it volume
       for (const z of [-12, 12]) {
-        new Zdog.RoundedRect({ addTo: illo, width: 104, height: 70, cornerRadius: 24, stroke: 16, color: orange, fill: true, translate: { z } });
+        new Zdog.RoundedRect({ addTo: illo, width: 104, height: 70, cornerRadius: 24, stroke: 16, color: blue, fill: true, translate: { z } });
       }
-      new Zdog.Shape({ addTo: illo, path: [{ x: -34, y: 36 }, { x: -52, y: 66 }, { x: -6, y: 40 }], stroke: 14, color: orange, fill: true });
+      new Zdog.Shape({ addTo: illo, path: [{ x: -34, y: 36 }, { x: -52, y: 66 }, { x: -6, y: 40 }], stroke: 14, color: blue, fill: true });
       for (const x of [-26, 0, 26]) {
         new Zdog.Ellipse({ addTo: illo, diameter: 8, stroke: 9, color: cream, translate: { x, y: 0, z: 26 } });
       }
       // orbiting coin + check badge
       const coin = new Zdog.Group({ addTo: illo, translate: { x: 86, y: -58, z: 20 } });
-      new Zdog.Ellipse({ addTo: coin, diameter: 34, stroke: 8, color: '#ffb36b', fill: true });
-      new Zdog.Shape({ addTo: coin, path: [{ y: -7 }, { y: 7 }], stroke: 5, color: '#a84a0b', translate: { z: 5 } });
+      new Zdog.Ellipse({ addTo: coin, diameter: 34, stroke: 8, color: '#c8b8ff', fill: true });
+      new Zdog.Shape({ addTo: coin, path: [{ y: -7 }, { y: 7 }], stroke: 5, color: '#172958', translate: { z: 5 } });
       const badge = new Zdog.Group({ addTo: illo, translate: { x: -84, y: 58, z: 24 } });
-      new Zdog.Ellipse({ addTo: badge, diameter: 36, stroke: 8, color: '#52d68f', fill: true });
+      new Zdog.Ellipse({ addTo: badge, diameter: 36, stroke: 8, color: '#81dfb6', fill: true });
       new Zdog.Shape({ addTo: badge, path: [{ x: -8, y: 1 }, { x: -2, y: 8 }, { x: 10, y: -7 }], closed: false, stroke: 5, color: '#0b3a22', translate: { z: 6 } });
 
       illo.rotate.y = -0.45;

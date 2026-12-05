@@ -1,4 +1,5 @@
 import '../home.css';
+import '../home-palette.css';
 import '@fontsource/vazirmatn/800.css';
 import Link from '../../components/i18n/Link';
 import { getI18n } from '../../lib/i18n/server';
@@ -30,7 +31,7 @@ export default async function Home() {
   ];
   return (
     <>
-      <div className="hx">
+      <div className="hx hx-home-palette">
         <HomeHeader />
         <main>
           <Hero />
