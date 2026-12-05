@@ -8,6 +8,7 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
+import aiohttp
 from Crypto.PublicKey import RSA
 from Crypto.Signature import pkcs1_15
 from rubpy import Client
@@ -21,6 +22,35 @@ CSRF = secrets.token_urlsafe(32)
 DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 logger = logging.getLogger("rubika-probe")
 logger.disabled = True
+logging.getLogger("rubpy.network").disabled = True
+
+
+async def require_rubika_https(_session, _context, params):
+    host = params.url.host or ""
+    if (params.url.scheme != "https" or params.url.port != 443 or
+            not host.endswith((".rubika.ir", ".iranlms.ir"))):
+        raise ValueError("Unexpected Rubika endpoint")
+
+
+async def reject_redirect(_session, _context, _params):
+    raise ValueError("Unexpected Rubika redirect")
+
+
+async def connect_verified(client):
+    await client.connect()
+    transport = client.connection
+    # Rubpy 7.3.5 defaults to unverified TLS. Replace its unused session
+    # before any request can carry an account credential.
+    await transport.session.close()
+    trace = aiohttp.TraceConfig()
+    trace.on_request_start.append(require_rubika_https)
+    trace.on_request_redirect.append(reject_redirect)
+    transport.session = aiohttp.ClientSession(
+        headers=transport.headers,
+        connector=aiohttp.TCPConnector(ssl=True, limit=4),
+        timeout=aiohttp.ClientTimeout(total=client.timeout),
+        trace_configs=[trace],
+    )
 
 
 class Probe:
@@ -49,7 +79,7 @@ class Probe:
         await self.close()
         self.client = Client(StringSession(), logger=logger, timeout=12, max_retries=1)
         self.phone = phone
-        await self.client.connect()
+        await connect_verified(self.client)
         result = await self.client.send_code(phone, send_type="Internal")
         if result.status != "OK" or not result.phone_code_hash:
             await self.close()
