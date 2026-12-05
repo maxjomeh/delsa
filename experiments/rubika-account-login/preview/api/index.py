@@ -232,20 +232,58 @@ class handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def authenticate(self):
+    def configured_secret(self):
         secret = os.environ.get("RUBIKA_TEST_ACCESS_SECRET", "")
         host = os.environ.get("RUBIKA_TEST_HOST") or os.environ.get("VERCEL_URL", "")
         if len(secret) < 32 or not host or self.headers.get("Host") != host:
             self.send_error(404)
             return None
-        expected = "Basic " + base64.b64encode(f"admin:{secret}".encode()).decode()
-        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), expected.encode()):
-            self.send_response(401)
-            self.send_header("WWW-Authenticate", 'Basic realm="Rubika test"')
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            return None
         return secret
+
+    def authenticate(self, secret):
+        try:
+            token = SimpleCookie(self.headers.get("Cookie", "")).get("__Host-delsa-rubika-admin")
+            return bool(token and json.loads(cipher(secret).decrypt(token.value.encode(), ttl=3600))
+                        == ["rubika-preview-admin-v1"])
+        except (CookieError, InvalidToken, ValueError):
+            return False
+
+    def render_login(self, secret, message=""):
+        form_token = seal_state(secret, ["rubika-admin-login-v1"])
+        page = f"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+<title>ورود مدیر آزمایش روبیکا</title><h1>ورود مدیر آزمایش روبیکا</h1>
+<p role="status">{html.escape(message)}</p>
+<form method="post"><input type="hidden" name="action" value="admin-login">
+<input type="hidden" name="form_token" value="{form_token}">
+<label>نام کاربری <input name="username" value="admin" required autocomplete="username"></label>
+<label>رمز آزمایش <input name="password" type="password" required autocomplete="current-password"></label>
+<button type="submit">ورود مدیر</button></form></html>"""
+        self.send_response(200)
+        self.send_header("Content-Type","text/html; charset=utf-8")
+        self.send_header("Cache-Control","no-store")
+        self.send_header("Content-Security-Policy","default-src 'none'; form-action 'self'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(page.encode())
+
+    def accept_login(self, secret, values):
+        try:
+            state = open_state(secret, values.get("form_token", [""])[0])
+        except (InvalidToken, ValueError):
+            state = None
+        if state != ["rubika-admin-login-v1"]:
+            self.send_error(403)
+            return
+        username = values.get("username", [""])[0]
+        password = values.get("password", [""])[0]
+        if username != "admin" or not hmac.compare_digest(password.encode(), secret.encode()):
+            self.render_login(secret, "نام کاربری یا رمز آزمایش پذیرفته نشد.")
+            return
+        token = seal_state(secret, ["rubika-preview-admin-v1"])
+        self.send_response(303)
+        self.send_header("Location","/")
+        self.send_header("Cache-Control","no-store")
+        self.send_header("Set-Cookie",f"__Host-delsa-rubika-admin={token}; Path=/; Max-Age=3600; Secure; HttpOnly; SameSite=Strict")
+        self.end_headers()
 
     def render(self, secret, message="", state="", chats=None, session=None):
         form_token = seal_state(secret, ['rubika-form-v1'])
@@ -281,8 +319,11 @@ class handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(payload)
             return
-        secret = self.authenticate()
+        secret = self.configured_secret()
         if not secret:
+            return
+        if not self.authenticate(secret):
+            self.render_login(secret)
             return
         try:
             saved = SimpleCookie(self.headers.get("Cookie", "")).get(SESSION_COOKIE)
@@ -304,7 +345,7 @@ class handler(BaseHTTPRequestHandler):
                 self.render(secret, "خواندن فهرست فعلاً ممکن نشد. دوباره صفحه را باز کنید.", chats=[])
 
     def do_POST(self):
-        secret = self.authenticate()
+        secret = self.configured_secret()
         if not secret:
             return
         if self.headers.get("Sec-Fetch-Site") == "cross-site":
@@ -319,6 +360,12 @@ class handler(BaseHTTPRequestHandler):
                 self.send_error(400)
                 return
             values = parse_qs(self.rfile.read(length).decode(), max_num_fields=5)
+            if values.get("action") == ["admin-login"]:
+                self.accept_login(secret, values)
+                return
+            if not self.authenticate(secret):
+                self.send_error(401)
+                return
             try:
                 form_token = open_state(secret, values.get("form_token", [""])[0])
             except (InvalidToken, ValueError):
