@@ -83,6 +83,35 @@ async def request_code(phone, secret):
         await client.disconnect()
 
 
+def collect_chat_objects(payload):
+    objects = {}
+    if isinstance(payload, list):
+        for obj in payload:
+            if isinstance(obj, dict):
+                key = obj.get("object_guid") or obj.get("user_guid") or obj.get("group_guid") or obj.get("channel_guid")
+                if isinstance(key, str):
+                    objects[key] = obj
+    elif isinstance(payload, dict):
+        for key, obj in payload.items():
+            if key in ("abs_objects", "objects", "users", "groups", "channels"):
+                objects.update(collect_chat_objects(obj))
+            elif isinstance(obj, dict) and re.fullmatch(r"[ubgc]0[a-zA-Z0-9]{10,60}", key):
+                objects[key] = obj
+    return objects
+
+
+def chat_title(obj, chat):
+    sources = [obj] + [obj[key] for key in ("abs_object", "object", "user", "group", "channel")
+                       if isinstance(obj.get(key), dict)] + [chat]
+    for entry in sources:
+        name = " ".join(entry[key].strip() for key in ("first_name", "last_name")
+                        if isinstance(entry.get(key), str) and entry[key].strip())
+        for value in (entry.get("title"), entry.get("object_name"), name, entry.get("username")):
+            if isinstance(value, str) and value.strip():
+                return value.strip()[:120]
+    return None
+
+
 async def list_account_chats(client):
     chats = {}
     objects = {}
@@ -92,11 +121,7 @@ async def list_account_chats(client):
         page = await client.builder("getChats", dict=True, input={"start_id": cursor} if cursor else {})
         if not isinstance(page, dict) or not isinstance(page.get("chats"), list):
             raise ValueError("Invalid chat list")
-        raw_objects = page.get("abs_objects") or {}
-        if isinstance(raw_objects, dict):
-            objects.update(raw_objects)
-        elif isinstance(raw_objects, list):
-            objects.update({obj.get("object_guid"): obj for obj in raw_objects if isinstance(obj, dict)})
+        objects.update(collect_chat_objects(page))
         for chat in page["chats"]:
             if isinstance(chat, dict) and isinstance(chat.get("object_guid"), str):
                 chats[chat["object_guid"]] = chat
@@ -106,17 +131,15 @@ async def list_account_chats(client):
             break
         visited.add(next_cursor)
         cursor = next_cursor
-    labels = []
-    for guid, chat in chats.items():
-        obj = objects.get(guid)
-        if not isinstance(obj, dict):
-            obj = {}
-        person = " ".join(obj[key] for key in ("first_name", "last_name")
-                          if isinstance(obj.get(key), str))
-        title = next((name.strip() for name in
-                      (obj.get("title"), obj.get("object_name"), person, obj.get("username"), chat.get("title"))
-                      if isinstance(name, str) and name.strip()), "گفت‌وگو")
-        labels.append(title[:120])
+    missing = [guid for guid, chat in chats.items() if not chat_title(objects.get(guid, {}), chat)]
+    if missing:
+        try:
+            resolved = await client.builder("getAbsObjects", dict=True, input={"object_guids": missing})
+            objects.update(collect_chat_objects(resolved))
+        except Exception as error:
+            print(json.dumps({"event":"rubika-chat-title-lookup-failed","errorType":type(error).__name__}),flush=True)
+    labels = [chat_title(objects.get(guid, {}), chat) or f"گفت‌وگو {index}"
+              for index, (guid, chat) in enumerate(chats.items(), start=1)]
     return labels, cursor is not None
 
 
