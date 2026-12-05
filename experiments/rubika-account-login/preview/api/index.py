@@ -8,6 +8,7 @@ import json
 import os
 import re
 from http.server import BaseHTTPRequestHandler
+from http.cookies import SimpleCookie, CookieError
 from urllib.parse import parse_qs
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -25,6 +26,8 @@ from api.transport import require_rubika_https
 
 DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 TTL = 180
+SESSION_TTL = 1800
+SESSION_COOKIE = '__Host-delsa-rubika-test'
 
 
 def cipher(secret):
@@ -143,15 +146,35 @@ async def verify_and_lookup(code, secret, sealed):
         await client.register_device(device_model="Delsa Rubika Test")
         stage = "chat-list"
         labels, more = await list_account_chats(client)
-        status = f"ورود موفق بود. تعداد گفتگوهای دریافت‌شده: {len(labels)}."
-        if more:
-            status += " فهرست به سه صفحهٔ اول محدود است."
-        return status, "", labels
+        session = seal_state(secret, [client.auth, private_key, endpoint])
+        return "ورود موفق بود. " + chat_status(labels, more), "", labels, session
     except Exception as error:
         error.rubika_stage = getattr(error, "rubika_stage", stage)
         raise
     finally:
         await client.disconnect()
+
+
+async def read_saved_session(secret, token):
+    auth, private_key, endpoint = json.loads(cipher(secret).decrypt(token.encode(), ttl=SESSION_TTL))
+    client = Client(StringSession(), auth=auth, logger=logger, timeout=10, max_retries=1)
+    await connect_verified(client)
+    try:
+        await require_rubika_https(None, None, SimpleNamespace(url=URL(endpoint)))
+        client.connection.api_url = endpoint
+        client.key = Crypto.passphrase(auth)
+        client.decode_auth = Crypto.decode_auth(auth)
+        client.import_key = pkcs1_15.new(RSA.import_key(private_key.encode()))
+        return await list_account_chats(client)
+    finally:
+        await client.disconnect()
+
+
+def chat_status(labels, more):
+    status = f"تعداد گفتگوهای دریافت‌شده: {len(labels)}."
+    if more:
+        status += " فهرست به سه صفحهٔ اول محدود است."
+    return status
 
 
 class handler(BaseHTTPRequestHandler):
@@ -173,27 +196,27 @@ class handler(BaseHTTPRequestHandler):
             return None
         return secret
 
-    def render(self, secret, message="", state="", chats=None):
+    def render(self, secret, message="", state="", chats=None, session=None):
         form_token = seal_state(secret, ['rubika-form-v1'])
         label = "کد ورود روبیکا" if state else "شمارهٔ حساب آزمایشی"
         action = "verify" if state else "request"
         chat_list = "" if chats is None else "<h2>گفت‌وگوهای روبیکا</h2><ul>" + "".join(
             f"<li>{html.escape(label)}</li>" for label in chats) + "</ul>"
+        controls = f'<form method="post"><input type="hidden" name="action" value="forget"><input type="hidden" name="form_token" value="{form_token}"><button>پایان نشست آزمایشی</button></form><p><a href="/">به‌روزرسانی گفتگوها</a></p>' if chats is not None else ""
+        login = "" if chats is not None else f'<form method="post"><input type="hidden" name="action" value="{action}"><input type="hidden" name="form_token" value="{form_token}"><input type="hidden" name="state" value="{html.escape(state, quote=True)}"><label>{label}<input required type="password" name="value" autocomplete="off"></label><button>ادامه</button></form>'
         body = f"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <title>گفت‌وگوهای روبیکا</title><h1>تست ورود روبیکا</h1>
 <p>با حساب آزمایشی وارد شوید. پس از ورود، فهرست گفتگوها نمایش داده می‌شود.</p>
 <p role="status">{html.escape(message)}</p>{chat_list}
-<form method="post">
-<input type="hidden" name="action" value="{action}">
-<input type="hidden" name="form_token" value="{form_token}">
-<input type="hidden" name="state" value="{html.escape(state, quote=True)}">
-<label>{label}<input required type="password" name="value" autocomplete="off"></label>
-<button>ادامه</button></form></html>"""
+{login}{controls}</html>"""
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'")
         self.send_header("Referrer-Policy", "no-referrer")
+        if session is not None:
+            age = SESSION_TTL if session else 0
+            self.send_header("Set-Cookie", f"{SESSION_COOKIE}={session}; Path=/; Max-Age={age}; Secure; HttpOnly; SameSite=Strict")
         self.end_headers()
         self.wfile.write(body.encode())
 
@@ -208,8 +231,26 @@ class handler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
             return
         secret = self.authenticate()
-        if secret:
+        if not secret:
+            return
+        try:
+            saved = SimpleCookie(self.headers.get("Cookie", "")).get(SESSION_COOKIE)
+        except CookieError:
+            saved = None
+        if not saved:
             self.render(secret)
+            return
+        try:
+            labels, more = asyncio.run(read_saved_session(secret, saved.value))
+            self.render(secret, chat_status(labels, more), chats=labels)
+        except InvalidToken:
+            self.render(secret, "نشست آزمایشی منقضی شده است.", session="")
+        except Exception as error:
+            print(json.dumps({"event":"rubika-resume-failure","errorType":type(error).__name__}),flush=True)
+            if type(error).__name__ in ("NotRegistered", "InvalidAuth"):
+                self.render(secret, "روبیکا نشست قبلی را نپذیرفت. دوباره وارد شوید.", session="")
+            else:
+                self.render(secret, "خواندن فهرست فعلاً ممکن نشد. دوباره صفحه را باز کنید.", chats=[])
 
     def do_POST(self):
         secret = self.authenticate()
@@ -220,6 +261,7 @@ class handler(BaseHTTPRequestHandler):
             return
         action = ""
         chats = None
+        session = None
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 2048:
@@ -235,13 +277,16 @@ class handler(BaseHTTPRequestHandler):
                 return
             action = values.get("action", [""])[0]
             value = values.get("value", [""])[0]
+            if action == "forget":
+                self.render(secret, "نشست از این مرورگر پاک شد.", session="")
+                return
             if action == "request":
                 message, state = asyncio.run(request_code(value, secret))
             elif action == "verify":
                 outcome = asyncio.run(verify_and_lookup(value, secret, values.get("state", [""])[0]))
                 message, state = outcome[:2]
-                if len(outcome) == 3:
-                    chats = outcome[2]
+                if len(outcome) == 4:
+                    chats, session = outcome[2:]
             else:
                 self.send_error(400)
                 return
@@ -252,4 +297,4 @@ class handler(BaseHTTPRequestHandler):
                               "stage":getattr(error,"rubika_stage",None),
                               "errorType":type(error).__name__}),flush=True)
             message, state = f"پاسخ روبیکا قابل بررسی نبود. کد پیگیری: {reference}", ""
-        self.render(secret, message, state, chats)
+        self.render(secret, message, state, chats, session)
