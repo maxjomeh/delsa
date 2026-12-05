@@ -10,7 +10,8 @@
       "fix/cima-history-targeted-retry": false,
       "fix/cima-release-reuse-rebased": false,
       "fix/cima-history-terminal-state": false,
-      "fix/cima-receipt-validation": false
+      "fix/cima-receipt-validation": false,
+      "fix/cima-gapgpt-verification-diagnostics": false
     }
   }
 }

@@ -90,10 +90,12 @@ test('provider and billing errors are categorized without returning upstream con
   globalThis.fetch=async()=>({ok:false,status,json:async()=>{throw Error('must not read provider errors');}});
   await assert.rejects(verifyGapGPT('synthetic-not-a-secret'),error=>gapgptFailure(error)===category);
  }
- for(const choice of [{message:{content:'unexpected'}},{finish_reason:'length',message:{content:'OK'}}]){
+ for(const [choice,category] of [[{message:{content:'unexpected'}},'invalid_response'],[{finish_reason:'length',message:{content:'OK'}},'truncated_response']]){
   globalThis.fetch=async()=>({ok:true,json:async()=>({choices:[choice]})});
-  await assert.rejects(verifyGapGPT('synthetic-not-a-secret'),error=>gapgptFailure(error)==='invalid_response');
+  await assert.rejects(verifyGapGPT('synthetic-not-a-secret'),error=>gapgptFailure(error)===category);
  }
+ globalThis.fetch=async()=>({ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:'OK.'}}]})});
+ await verifyGapGPT('synthetic-not-a-secret');
 });
 
 test('prepaid guard, status failures, quota denial and ungrounded text preserve the FAQ fallback',async t=>{

@@ -50,6 +50,7 @@ export default function CimaModelAdmin(){
   </div>
   <div className={styles.section}><div className={styles.sectionTitle}><ShieldCheck size={20}/><div><strong>آزمایش و فعال‌سازی</strong>
    <small>پس از تغییر کلید، ابتدا اتصال باید دوباره آزمایش شود.</small></div></div>
+   {settings?.lastTestStatus==='failed'&&settings.lastTestedAt&&<p className={styles.hint}>آخرین آزمایش ناموفق: <time dateTime={settings.lastTestedAt}>{new Date(settings.lastTestedAt).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</time></p>}
    <p className={styles.hint}>موجودی اعتبار در این پنل مشخص نیست. اعتبار و توقف قطعی هزینه را در حساب GapGPT بررسی کنید.</p>
    {!prepaidVerified&&<p role="status">تا تأیید تنظیمات هزینه، آزمایش و فعال‌سازی مدل در دسترس نیست.</p>}
    <div className={styles.buttons}><button type="button" disabled={!!busy||!configured||!prepaidVerified} onClick={()=>action('test')}>
