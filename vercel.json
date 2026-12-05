@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "feat/cima-telegram-bot-intake": false,
       "fix/cima-whatsapp-connect-diagnostics": false,
       "feat/cima-whatsapp-business-connect": false,
       "feat/cima-gapgpt-zero-spend": false,
