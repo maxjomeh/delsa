@@ -80,7 +80,37 @@ async def request_code(phone, secret):
         await client.disconnect()
 
 
-async def verify_and_lookup(code, secret, sealed):
+async def inspect_botfather_menu(client, bot, sealed):
+    peer = bot.user or bot.bot
+    guid = getattr(peer, "user_guid", None) or getattr(peer, "bot_guid", None)
+    if not isinstance(guid, str) or not re.fullmatch(r"[ub]0[a-zA-Z0-9]{10,60}", guid):
+        return "شناسهٔ حساب BotFather تأیید نشد."
+    username = getattr(peer, "username", None)
+    if not isinstance(username, str) or username.lstrip("@").lower() != "botfather":
+        return "نام کاربری دقیق BotFather در پاسخ روبیکا تأیید نشد."
+    # Repeated submissions reuse the same provider request ID for this challenge.
+    request_id = int.from_bytes(hashlib.sha256(sealed.encode()).digest()[:4], "big") or 1
+    sent = await client.builder("sendMessage", input={"object_guid":guid,"text":"/start","rnd":request_id})
+    message_id = str(getattr(sent, "message_id", "") or "")
+    if not message_id.isdecimal():
+        return "درخواست شروع ثبت شد. شناسهٔ پیام برای بررسی منو برنگشت."
+    for delay in (1, 2):
+        await asyncio.sleep(delay)
+        result = await client.get_messages(guid, max_id="0", limit="8")
+        for message in getattr(result, "messages", None) or []:
+            reply_id = str(getattr(message, "message_id", "") or "")
+            if (not reply_id.isdecimal() or int(reply_id) <= int(message_id)
+                    or getattr(message, "author_object_guid", None) != guid):
+                continue
+            body = getattr(message, "text", "") or ""
+            commands = sorted(set(re.findall(r"(?<![\w/])/[a-zA-Z][a-zA-Z0-9_]{1,24}\b", body)))
+            if commands:
+                return "پاسخ جدید BotFather دریافت شد. دستورها: " + "، ".join(commands[:10])
+            return "پاسخ جدید BotFather دریافت شد. دستور متنی در پاسخ پیدا نشد."
+    return "دستور شروع به BotFather ارسال شد. هنوز پاسخ تازه‌ای در این بررسی پیدا نشد."
+
+
+async def verify_and_lookup(code, secret, sealed, start_botfather=False):
     code = code.translate(DIGITS).strip()
     if not re.fullmatch(r"[0-9]{4,8}", code):
         return "کد تأیید معتبر وارد کنید.", sealed
@@ -107,6 +137,9 @@ async def verify_and_lookup(code, secret, sealed):
         stage = "lookup"
         bot = await client.get_object_by_username("BotFather")
         if getattr(bot, "user", None) or getattr(bot, "bot", None):
+            if start_botfather:
+                stage = "botfather-start"
+                return await inspect_botfather_menu(client, bot, sealed), ""
             return "ورود موفق بود و جست‌وجوی BotFather یک حساب برگرداند.", ""
         return "ورود موفق بود ولی جست‌وجوی BotFather حسابی برنگرداند.", ""
     except Exception as error:
@@ -139,6 +172,7 @@ class handler(BaseHTTPRequestHandler):
         form_token = seal_state(secret, ['rubika-form-v1'])
         label = "کد ورود روبیکا" if state else "شمارهٔ حساب آزمایشی"
         action = "verify" if state else "request"
+        consent = '<label><input type="checkbox" name="start_botfather" value="1"> بعد از ورود، دستور شروع به BotFather ارسال شود</label>' if state else ""
         body = f"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <title>تست ورود روبیکا</title><h1>تست ورود روبیکا</h1>
 <p>از حساب آزمایشی استفاده کنید. این فرم فقط ورود و جست‌وجوی BotFather را تست می‌کند.</p>
@@ -148,7 +182,7 @@ class handler(BaseHTTPRequestHandler):
 <input type="hidden" name="form_token" value="{form_token}">
 <input type="hidden" name="state" value="{html.escape(state, quote=True)}">
 <label>{label}<input required type="password" name="value" autocomplete="off"></label>
-<button>ادامه</button></form></html>"""
+{consent}<button>ادامه</button></form></html>"""
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -184,7 +218,7 @@ class handler(BaseHTTPRequestHandler):
             if not 0 < length <= 2048:
                 self.send_error(400)
                 return
-            values = parse_qs(self.rfile.read(length).decode(), max_num_fields=4)
+            values = parse_qs(self.rfile.read(length).decode(), max_num_fields=5)
             try:
                 form_token = open_state(secret, values.get("form_token", [""])[0])
             except (InvalidToken, ValueError):
@@ -197,7 +231,8 @@ class handler(BaseHTTPRequestHandler):
             if action == "request":
                 message, state = asyncio.run(request_code(value, secret))
             elif action == "verify":
-                message, state = asyncio.run(verify_and_lookup(value, secret, values.get("state", [""])[0]))
+                message, state = asyncio.run(verify_and_lookup(value, secret, values.get("state", [""])[0],
+                    start_botfather=values.get("start_botfather") == ["1"]))
             else:
                 self.send_error(400)
                 return
