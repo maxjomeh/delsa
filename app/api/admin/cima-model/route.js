@@ -40,6 +40,7 @@ const testFailureMessage={
  rate_limit:'GapGPT درخواست را به دلیل محدودیت نرخ یا سهمیه رد کرد.',
  model:'مدل انتخاب‌شده برای این حساب در دسترس نیست.',
  timeout:'GapGPT در زمان تعیین‌شده پاسخ نداد.',
+ truncated_response:'پاسخ GapGPT پیش از تکمیل قطع شد. مدل ثبت‌شده و سازگاری آن با سقف خروجی را بررسی کنید.',
  invalid_response:'پاسخ آزمایشی با قالب مورد انتظار سازگار نبود.',
  unavailable:'درخواست آزمایشی به GapGPT انجام نشد. وضعیت سرویس را بررسی کنید.'
 };
@@ -101,6 +102,7 @@ export async function POST(request){
    }).eq('provider','gapgpt').eq('revision',existing.revision)
      .select('provider,model,enabled,last_test_status,last_tested_at,updated_at,revision').maybeSingle();
    if(error||!updated)return response({error:'settings_changed_during_test'},409);
+   if(failure)console.warn('CIMA GapGPT verification failed',{failure,model:updated.model,revision:updated.revision});
    await audit(db,ctx.user.id,passed?'test_pass':'test_fail',updated.revision);
    return response({settings:metadata(updated),tested:passed,failure,message:passed?'مدل به درخواست آزمایشی پاسخ داد. موجودی اعتبار از این آزمایش مشخص نمی‌شود.':testFailureMessage[failure]},passed?200:422);
   }
