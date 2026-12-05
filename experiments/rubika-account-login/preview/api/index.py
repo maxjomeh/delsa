@@ -89,7 +89,7 @@ class handler(BaseHTTPRequestHandler):
 
     def authenticate(self):
         secret = os.environ.get("RUBIKA_TEST_ACCESS_SECRET", "")
-        host = os.environ.get("RUBIKA_TEST_HOST", "")
+        host = os.environ.get("RUBIKA_TEST_HOST") or os.environ.get("VERCEL_URL", "")
         if len(secret) < 32 or not host or self.headers.get("Host") != host:
             self.send_error(404)
             return None
@@ -130,7 +130,7 @@ class handler(BaseHTTPRequestHandler):
         secret = self.authenticate()
         if not secret:
             return
-        if self.headers.get("Origin") != "https://" + os.environ["RUBIKA_TEST_HOST"]:
+        if self.headers.get("Origin") != "https://" + (os.environ.get("RUBIKA_TEST_HOST") or os.environ.get("VERCEL_URL", "")):
             self.send_error(403)
             return
         try:
