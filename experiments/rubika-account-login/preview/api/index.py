@@ -80,37 +80,31 @@ async def request_code(phone, secret):
         await client.disconnect()
 
 
-async def inspect_botfather_menu(client, bot, sealed):
-    peer = bot.user or bot.bot
-    guid = getattr(peer, "user_guid", None) or getattr(peer, "bot_guid", None)
-    if not isinstance(guid, str) or not re.fullmatch(r"[ub]0[a-zA-Z0-9]{10,60}", guid):
-        return "شناسهٔ حساب BotFather تأیید نشد."
-    username = getattr(peer, "username", None)
-    if not isinstance(username, str) or username.lstrip("@").lower() != "botfather":
-        return "نام کاربری دقیق BotFather در پاسخ روبیکا تأیید نشد."
-    # Repeated submissions reuse the same provider request ID for this challenge.
-    request_id = int.from_bytes(hashlib.sha256(sealed.encode()).digest()[:4], "big") or 1
-    sent = await client.builder("sendMessage", input={"object_guid":guid,"text":"/start","rnd":request_id})
-    message_id = str(getattr(sent, "message_id", "") or "")
-    if not message_id.isdecimal():
-        return "درخواست شروع ثبت شد. شناسهٔ پیام برای بررسی منو برنگشت."
-    for delay in (1, 2):
-        await asyncio.sleep(delay)
-        result = await client.get_messages(guid, max_id="0", limit="8")
-        for message in getattr(result, "messages", None) or []:
-            reply_id = str(getattr(message, "message_id", "") or "")
-            if (not reply_id.isdecimal() or int(reply_id) <= int(message_id)
-                    or getattr(message, "author_object_guid", None) != guid):
-                continue
-            body = getattr(message, "text", "") or ""
-            commands = sorted(set(re.findall(r"(?<![\w/])/[a-zA-Z][a-zA-Z0-9_]{1,24}\b", body)))
-            if commands:
-                return "پاسخ جدید BotFather دریافت شد. دستورها: " + "، ".join(commands[:10])
-            return "پاسخ جدید BotFather دریافت شد. دستور متنی در پاسخ پیدا نشد."
-    return "دستور شروع به BotFather ارسال شد. هنوز پاسخ تازه‌ای در این بررسی پیدا نشد."
+async def inspect_private_history(client, username):
+    result = await client.get_object_by_username(username)
+    peer = getattr(result, "user", None)
+    if not peer:
+        return "حساب خصوصی با این نام کاربری پیدا نشد."
+    guid = getattr(peer, "user_guid", None)
+    actual_username = getattr(peer, "username", None)
+    if (not isinstance(guid, str) or not re.fullmatch(r"u0[a-zA-Z0-9]{10,60}", guid)
+            or not isinstance(actual_username, str) or actual_username.lower() != username
+            or getattr(peer, "is_bot", False)):
+        return "هویت حساب خصوصی در روبیکا تأیید نشد."
+    response = await client.get_messages(guid, max_id="0", limit="10")
+    messages = getattr(response, "messages", None)
+    if not isinstance(messages, list):
+        return "روبیکا فهرست تاریخچهٔ این چت را برنگرداند."
+    count = sum(bool(getattr(message, "message_id", None)) for message in messages)
+    if count == 0:
+        return "روبیکا برای این چت هیچ پیامی برنگرداند."
+    return f"خواندن تاریخچه موفق بود. تعداد پیام‌های خوانده‌شده: {count}."
 
 
-async def verify_and_lookup(code, secret, sealed, start_botfather=False):
+async def verify_and_lookup(code, secret, sealed, history_username=""):
+    history_username = history_username.strip().lstrip("@").lower()
+    if not re.fullmatch(r"[a-z0-9_]{3,48}", history_username) or history_username == "botfather":
+        return "نام کاربری حساب آزمایشی طرف مقابل را وارد کنید.", sealed
     code = code.translate(DIGITS).strip()
     if not re.fullmatch(r"[0-9]{4,8}", code):
         return "کد تأیید معتبر وارد کنید.", sealed
@@ -134,14 +128,8 @@ async def verify_and_lookup(code, secret, sealed, start_botfather=False):
         client.import_key = pkcs1_15.new(RSA.import_key(private_key.encode()))
         stage = "register-device"
         await client.register_device(device_model="Delsa Rubika Test")
-        stage = "lookup"
-        bot = await client.get_object_by_username("BotFather")
-        if getattr(bot, "user", None) or getattr(bot, "bot", None):
-            if start_botfather:
-                stage = "botfather-start"
-                return await inspect_botfather_menu(client, bot, sealed), ""
-            return "ورود موفق بود و جست‌وجوی BotFather یک حساب برگرداند.", ""
-        return "ورود موفق بود ولی جست‌وجوی BotFather حسابی برنگرداند.", ""
+        stage = "private-history"
+        return await inspect_private_history(client, history_username), ""
     except Exception as error:
         error.rubika_stage = stage
         raise
@@ -172,10 +160,10 @@ class handler(BaseHTTPRequestHandler):
         form_token = seal_state(secret, ['rubika-form-v1'])
         label = "کد ورود روبیکا" if state else "شمارهٔ حساب آزمایشی"
         action = "verify" if state else "request"
-        consent = '<label><input type="checkbox" name="start_botfather" value="1"> بعد از ورود، دستور شروع به BotFather ارسال شود</label>' if state else ""
+        consent = '<label>نام کاربری حساب آزمایشی طرف مقابل<input required name="history_username" maxlength="49" autocomplete="off"></label>' if state else ""
         body = f"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
-<title>تست ورود روبیکا</title><h1>تست ورود روبیکا</h1>
-<p>از حساب آزمایشی استفاده کنید. این فرم فقط ورود و جست‌وجوی BotFather را تست می‌کند.</p>
+<title>تست تاریخچهٔ روبیکا</title><h1>تست ورود روبیکا</h1>
+<p>با حساب آزمایشی وارد شوید و نام کاربری یک نفر را که قبلاً با او چت کرده‌اید وارد کنید. فرم فقط تعداد پیام‌های برگشتی را نمایش می‌دهد.</p>
 <p role="status">{html.escape(message)}</p>
 <form method="post">
 <input type="hidden" name="action" value="{action}">
@@ -232,7 +220,7 @@ class handler(BaseHTTPRequestHandler):
                 message, state = asyncio.run(request_code(value, secret))
             elif action == "verify":
                 message, state = asyncio.run(verify_and_lookup(value, secret, values.get("state", [""])[0],
-                    start_botfather=values.get("start_botfather") == ["1"]))
+                    history_username=values.get("history_username", [""])[0]))
             else:
                 self.send_error(400)
                 return
