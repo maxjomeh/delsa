@@ -28,7 +28,13 @@ export default function ZernioConnection({connection,onAccount,onSupport,onInbox
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({action:'connect',platform})
    });
-   if(!response.ok)throw Error(connectionRecovery(response.status));
+   if(!response.ok){
+    const failure=isWhatsApp?await response.json().catch(()=>null):null;
+    if(typeof failure?.reference==='string'&&/^[a-f0-9-]{36}$/.test(failure.reference)){
+     throw Error(`شروع اتصال واتس‌اپ ممکن نشد. کد پیگیری: ${failure.reference}`);
+    }
+    throw Error(connectionRecovery(response.status));
+   }
    const result=await response.json();
    const url=new URL(result.url);
    if(url.protocol!=='https:'||url.username||url.password)throw Error(connectionRecovery(503));
