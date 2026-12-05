@@ -91,11 +91,40 @@ async def inspect_private_history(client, username):
             or not isinstance(actual_username, str) or actual_username.lower() != username
             or getattr(peer, "is_bot", False)):
         return "هویت حساب خصوصی در روبیکا تأیید نشد."
-    response = await client.get_messages(guid, max_id="0", limit="10")
+    # Resolve a real cursor from the account's existing chat list.
+    cursor = None
+    visited = set()
+    for _ in range(3):
+        try:
+            page = await client.get_chats(start_id=cursor)
+        except Exception as error:
+            error.rubika_stage = "chat-list"
+            raise
+        for chat in getattr(page, "chats", None) or []:
+            if getattr(chat, "object_guid", None) != guid:
+                continue
+            last = getattr(chat, "last_message", None)
+            raw = getattr(last, "message_id", None) or getattr(chat, "last_message_id", None)
+            if raw is not None and str(raw).isdecimal() and int(raw) > 0:
+                try:
+                    response = await client.get_messages_interval(guid, str(raw))
+                except Exception as error:
+                    error.rubika_stage = "message-interval"
+                    raise
+                return count_history(response)
+        next_cursor = getattr(page, "next_start_id", None)
+        if not next_cursor or next_cursor in visited:
+            break
+        visited.add(next_cursor)
+        cursor = next_cursor
+    return "این چت یا شناسهٔ آخرین پیام آن در سه صفحهٔ اول فهرست چت‌ها پیدا نشد."
+
+
+def count_history(response):
     messages = getattr(response, "messages", None)
     if not isinstance(messages, list):
         return "روبیکا فهرست تاریخچهٔ این چت را برنگرداند."
-    count = sum(bool(getattr(message, "message_id", None)) for message in messages)
+    count = sum(bool(getattr(message, "message_id", None)) for message in messages[:10])
     if count == 0:
         return "روبیکا برای این چت هیچ پیامی برنگرداند."
     return f"خواندن تاریخچه موفق بود. تعداد پیام‌های خوانده‌شده: {count}."
@@ -131,7 +160,7 @@ async def verify_and_lookup(code, secret, sealed, history_username=""):
         stage = "private-history"
         return await inspect_private_history(client, history_username), ""
     except Exception as error:
-        error.rubika_stage = stage
+        error.rubika_stage = getattr(error, "rubika_stage", stage)
         raise
     finally:
         await client.disconnect()
