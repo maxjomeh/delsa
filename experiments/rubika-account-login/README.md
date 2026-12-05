@@ -13,3 +13,8 @@ python -m venv .venv
 
 Open http://127.0.0.1:8765 on the same machine. After testing, revoke the test
 session in Rubika's active devices if it appears there.
+
+The probe connects directly by default. In an environment that requires an
+approved HTTPS proxy already configured in its environment, set
+`RUBIKA_PROBE_USE_CONFIGURED_PROXY=1` when launching the probe. TLS verification
+and Rubika endpoint restrictions apply in both modes.
