@@ -2,6 +2,7 @@
 import asyncio
 import html
 import logging
+import os
 import re
 import secrets
 import time
@@ -47,6 +48,7 @@ async def connect_verified(client):
     trace.on_request_redirect.append(reject_redirect)
     transport.session = aiohttp.ClientSession(
         headers=transport.headers,
+        trust_env=os.environ.get("RUBIKA_PROBE_USE_CONFIGURED_PROXY") == "1",
         connector=aiohttp.TCPConnector(ssl=True, limit=4),
         timeout=aiohttp.ClientTimeout(total=client.timeout),
         trace_configs=[trace],
