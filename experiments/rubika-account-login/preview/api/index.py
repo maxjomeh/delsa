@@ -15,6 +15,7 @@ from Crypto.PublicKey import RSA
 from Crypto.Signature import pkcs1_15
 from rubpy import Client
 from rubpy.crypto import Crypto
+from rubpy.exceptions import InvalidInput
 from rubpy.sessions import StringSession
 
 from api.transport import connect_verified, logger
@@ -64,11 +65,14 @@ async def request_code(phone, secret):
     client = Client(StringSession(), logger=logger, timeout=10, max_retries=1)
     await connect_verified(client)
     try:
-        result = await client.send_code(phone, send_type="Internal")
+        try:
+            result = await client.send_code(phone)
+        except InvalidInput:
+            return "روبیکا درخواست پیامک را نامعتبر تشخیص داد. شماره باید متعلق به حساب آزمایشی فعال باشد.", ""
         if result.status != "OK" or not result.phone_code_hash:
             return "روبیکا درخواست کد را تأیید نکرد.", ""
         state = seal_state(secret, [phone, result.phone_code_hash, client.auth])
-        return "درخواست ارسال کد تأیید شد.", state
+        return "درخواست ارسال پیامک تأیید شد.", state
     finally:
         await client.disconnect()
 
