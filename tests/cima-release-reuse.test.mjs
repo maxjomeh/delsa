@@ -22,7 +22,7 @@ const out=args.indexOf('-o');
 if(url.includes('/v9/projects/')){
  console.log(JSON.stringify({id:'project',accountId:'team',name:'delsa',autoAssignCustomDomains:false}));
 }else if(url.includes('/v13/deployments/')){
- console.log(JSON.stringify({id:'dpl_example',projectId:'project',name:'delsa',target:'production',readyState:'READY',url:'example.vercel.app',meta:{githubCommitSha:process.env.GITHUB_SHA,githubOrg:'maxjomeh',githubRepo:'delsa'},...fixture.deployment}));
+ console.log(JSON.stringify({id:'dpl_example',projectId:'project',name:'delsa',target:'production',readyState:'READY',url:'example.vercel.app',meta:{githubCommitSha:process.env.GITHUB_SHA,githubOrg:'maxjomeh',githubRepo:'delsa',githubCommitRef:fixture.ref||'main'},...fixture.deployment}));
 }else if(url.endsWith('/aliases')){
  const second=fs.readFileSync(process.env.QA_LOG,'utf8').split('/v2/deployments/dpl_example/aliases').length>2;
  console.log(JSON.stringify({aliases:(second?fixture.lateAliases:fixture.aliases)||[]}));
@@ -56,7 +56,7 @@ test('reuses the exact production build and still runs staged smoke tests',t=>{
 });
 
 test('rejects invalid IDs, wrong hashes, preview builds, and unexpected aliases before smoke',t=>{
- for(const [fixture,id] of [[{},'https://invalid'],[{deployment:{id:'dpl_other'}}], [{deployment:{target:'preview'}}],
+ for(const [fixture,id] of [[{},'https://invalid'], [{ref:'feature/other'}],[{deployment:{id:'dpl_other'}}], [{deployment:{target:'preview'}}],
   [{deployment:{meta:{githubCommitSha:'wrong'}}}],[{aliases:[{alias:'www.delsaai.ir'}]}]]){
   const {result,calls}=release(t,fixture,id);
   assert.ok(result.status>0,result.stderr);
@@ -70,4 +70,34 @@ test('blocks promotion if smoke finds auto replies enabled or an alias changed',
   assert.ok(result.status>0,result.stderr);
   assert.match(calls,/cima-release-verification/);
  }
+});
+
+
+test('accepts only the two verified internal branch aliases',t=>{
+ for(const [ref, alias] of [
+  ['main','delsa-git-main-maxjomehs-projects.vercel.app'],
+  ['stabilize/cima-phase-1','delsa-git-stabilize-cima-phase-1-maxjomehs-projects.vercel.app']
+ ]){
+  const valid=release(t,{ref,aliases:[{alias,redirect:null}]});
+  assert.equal(valid.result.status,0,valid.result.stderr);
+  for(const unexpected of [{alias:'delsaai.ir'}, {alias:'delsa.vercel.app'}, {alias,redirect:'https://www.delsaai.ir'}]){
+   const blocked=release(t,{ref,aliases:[{alias},unexpected]});
+   assert.ok(blocked.result.status>0,blocked.result.stderr);
+   assert.doesNotMatch(blocked.calls,/example\.vercel\.app/);
+  }
+ }
+});
+
+test('protected release is reuse-only and stabilization pushes are excluded from Vercel Git builds',t=>{
+ const {result,calls}=release(t,{},'');
+ assert.equal(result.status,1,result.stderr);
+ assert.match(result.stderr,/requires CIMA_EXISTING_DEPLOYMENT_ID/);
+ assert.equal(calls,'');
+ const workflow=readFileSync('.github/workflows/cima-production-release.yml','utf8');
+ assert.match(workflow,/environment: cima-production/);
+ assert.match(workflow,/CIMA_RELEASE_MODE: reuse-only/);
+ const config=JSON.parse(readFileSync('vercel.json','utf8'));
+ assert.equal(config.git.deploymentEnabled['stabilize/cima-phase-1'],false);
+ assert.equal(config.git.deploymentEnabled.main,undefined);
+ assert.equal(config.git.deploymentEnabled['design/glisse-landing'],undefined);
 });

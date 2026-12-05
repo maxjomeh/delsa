@@ -45,6 +45,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          CIMA_RELEASE_MODE: reuse-only
           CIMA_EXISTING_DEPLOYMENT_ID: ${{ vars.CIMA_EXISTING_DEPLOYMENT_ID }}
           CIMA_PROMOTION_SHA: ${{ vars.CIMA_PROMOTION_SHA }}
           VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}

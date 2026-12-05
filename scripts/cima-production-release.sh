@@ -5,6 +5,16 @@ set -euo pipefail
 : "${VERCEL_ORG_ID:?Set the Delsa Vercel owner ID}"
 : "${VERCEL_PROJECT_ID:?Set the Delsa Vercel project ID}"
 
+release_mode=${CIMA_RELEASE_MODE:-reuse-only}
+case "$release_mode" in
+  reuse-only|allow-build) ;;
+  *) echo 'Invalid CIMA_RELEASE_MODE.' >&2; exit 1 ;;
+esac
+if [[ -z "${CIMA_EXISTING_DEPLOYMENT_ID:-}" && "$release_mode" == reuse-only ]]; then
+  echo 'Reuse-only release requires CIMA_EXISTING_DEPLOYMENT_ID. No build was requested.' >&2
+  exit 1
+fi
+
 response_dir=$(mktemp -d)
 trap 'rm -rf "$response_dir"' EXIT
 probe=/api/cima-release-verification
@@ -75,7 +85,8 @@ done
 deployment_host=$(jq -er --arg sha "$GITHUB_SHA" --arg project "$VERCEL_PROJECT_ID" --arg id "$deployment_id" '
   select(.id == $id and .projectId == $project and .name == "delsa" and .target == "production"
     and .readyState == "READY" and .meta.githubCommitSha == $sha
-    and .meta.githubOrg == "maxjomeh" and .meta.githubRepo == "delsa")
+    and .meta.githubOrg == "maxjomeh" and .meta.githubRepo == "delsa"
+    and (.meta.githubCommitRef == "main" or .meta.githubCommitRef == "stabilize/cima-phase-1"))
   | .url' <<<"$deployment")
 [[ "$deployment_host" =~ ^[a-z0-9-]+\.vercel\.app$ ]]
 deployment_url="https://$deployment_host"
@@ -83,7 +94,12 @@ verify_staged_aliases() {
   aliases=$(vercel_api "v2/deployments/$deployment_id/aliases")
   if ! jq -e '
     (.aliases | type == "array") and
-    all(.aliases[]; .alias == "delsa-git-stabilize-cima-phase-1-maxjomehs-projects.vercel.app")
+    all(.aliases[];
+      .redirect == null and (
+        .alias == "delsa-git-main-maxjomehs-projects.vercel.app" or
+        .alias == "delsa-git-stabilize-cima-phase-1-maxjomehs-projects.vercel.app"
+      )
+    )
   ' <<<"$aliases" >/dev/null; then
     echo 'The staged deployment has an unexpected alias. Stop and inspect Vercel.' >&2
     exit 1

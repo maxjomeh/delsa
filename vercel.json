@@ -11,7 +11,9 @@
       "fix/cima-release-reuse-rebased": false,
       "fix/cima-history-terminal-state": false,
       "fix/cima-receipt-validation": false,
-      "fix/cima-gapgpt-verification-diagnostics": false
+      "fix/cima-gapgpt-verification-diagnostics": false,
+      "fix/cima-release-infrastructure": false,
+      "stabilize/cima-phase-1": false
     }
   }
 }
