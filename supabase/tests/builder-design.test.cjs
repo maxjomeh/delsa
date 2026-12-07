@@ -55,3 +55,24 @@ assert(authorHtml.includes('کتاب ب')&&authorHtml.includes('کتاب ج')&&!
 assert(render(React.createElement(view,{name:'x',document:spotDoc,preview:true})).includes('عنوان کتاب هفته'),'spotlights render placeholders without products (editor / preview)');
 assert(spotHtml.includes('data-template="editorial"'));
 console.log('PASS: new templates, spotlight blocks and HTTPS-only author photos');
+
+const assistant = load('lib/builder-assistant.js', {'./site-builder':site});
+const secondPage = {...normalized.pages[0], id:'other'};
+const source = {...normalized, pages:[normalized.pages[0], secondPage]};
+const revised = assistant.applyAssistantChanges(source, 'home', [
+  {op:'edit', index:0, fields:{title:'متن تازه'}},
+  {op:'add', type:'contact', fields:{title:'ارتباط'}},
+  {op:'move', index:1, to:0},
+  {op:'color', value:'#003344'},
+  {op:'template', value:'mehr'}
+]);
+assert.equal(revised.template, 'mehr');
+assert.equal(revised.color, '#003344');
+assert.equal(revised.pages[0].blocks[0].title, 'ارتباط');
+assert.equal(revised.pages[0].blocks[1].title, 'متن تازه');
+assert.equal(revised.pages[1], secondPage);
+assert.equal(source.pages[0].blocks[0].title, 'متن قدیمی');
+assert.throws(() => assistant.applyAssistantChanges(source, 'home', [{op:'publish'}]));
+assert.throws(() => assistant.applyAssistantChanges(source, 'home', [{op:'edit', index:0, fields:{url:'javascript:alert(1)'}}]));
+assert.throws(() => assistant.applyAssistantChanges(source, 'home', [{op:'move', index:0, to:30}]));
+console.log('PASS: assistant draft operations, isolation and invalid action rejection');
