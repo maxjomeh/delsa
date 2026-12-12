@@ -83,3 +83,9 @@
 @media(max-width:380px){.storyStats{grid-template-columns:1fr}.cardEnd{display:none!important}}
 @media(prefers-reduced-motion:reduce){.card,.visible{animation:none!important;opacity:1!important;transform:none!important}.switch{transition:none}}
 .phone{direction:ltr;unicode-bidi:isolate;text-align:start;display:block;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:.025em;font-family:Arial,system-ui,sans-serif}
+
+/* The public Liquid Glass stage supplies its own readable accent in light mode. */
+:global(html[data-theme=light] .landing) .storyLabel,
+:global(html[data-theme=light] .landing) .story h3 span,
+:global(html[data-theme=light] .landing) .dynamicHeader > span:first-child,
+:global(html[data-theme=light] .landing) .cardFooter span { color: var(--ortxt); }

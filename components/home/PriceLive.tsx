@@ -108,9 +108,9 @@ export default function PriceLive() {
           return (
             <div className="hx-row" key={r.id}>
               <div className="nm"><b>{t(r.name)}</b><small>{r.sku}</small></div>
-              <div className="pr">{nf(r.store)}</div>
+              <div className="pr"><span className="landing-price-label">{t('فروشگاه')}</span>{nf(r.store)}</div>
               <div className={'pr' + (r.tick ? ' hx-flash' : '')} key={r.id + '-' + r.tick}>
-                {nf(r.source)}
+                <span className="landing-price-label">{t('منبع')}</span>{nf(r.source)}
                 {/* always rendered (hidden when unused) so the row height never changes */}
                 {(() => { const show = r.dir !== 0 && st !== 'ignored'; return <small className={r.dir < 0 ? 'dn' : 'up'} style={{ visibility: show ? 'visible' : 'hidden' }} aria-hidden={!show}>{r.dir < 0 ? '▼' : '▲'} {nf(Math.round(diffPct(r)) || 1)}{t('٪')}</small>; })()}
               </div>

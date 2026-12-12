@@ -62,7 +62,7 @@ const demoClocks={
  telegram:[545,545,557,557],
  rubika:[990,990,1006,1006]
 };
-export default function AnimatedCimaInbox(){
+export default function AnimatedCimaInbox({keyboardScroll=false}={}){
  const {t,dir,intl,locale}=useI18n();
  const conversations=useMemo(()=>locale===DEFAULT_LOCALE?baseConversations:baseConversations.map(c=>({...c,...(INTERNATIONAL_CHANNELS[c.id]||{})})),[locale]);
  const nf=(n,grouping=true)=>new Intl.NumberFormat(intl,{useGrouping:grouping}).format(n);
@@ -147,7 +147,7 @@ export default function AnimatedCimaInbox(){
      <span className={styles.person}><strong>{t(active.name)}</strong><small><span className={styles.channel+' '+styles[active.channelKey]}><BrandIcon name={active.channel} size={13}/>{t(active.channel)}</span><span className={styles.sampleTag}> {t('· گفت‌وگوی نمونه')}</span></small></span>
      <span className={styles.chatStatus}><span className={styles.dot}/> {t('فعال')}</span>
     </div>
-    <div key={cycle} className={styles.messages} ref={scrollRef} aria-live="off">
+    <div key={cycle} className={styles.messages} ref={scrollRef} tabIndex={keyboardScroll?0:undefined} role={keyboardScroll?"region":undefined} aria-label={keyboardScroll?t(active.name):undefined} aria-live="off">
      {/* All conversations are mounted and stacked so the box is always as tall as the longest one
          (no layout shift while messages arrive); only received messages are visible. */}
      {conversations.map(c=>{const on=c.id===activeId;return <div key={c.id} className={styles.stackItem+(on?' '+styles.stackOn:'')} aria-hidden={!on}>
