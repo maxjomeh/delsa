@@ -1,3 +1,5 @@
+import {randomUUID} from 'node:crypto';
+import {getDigifySessionStatus} from '../../../../lib/apu/digify-session-state.mjs';
 import {NextResponse} from 'next/server';
 import {createClient} from '../../../../lib/supabase/server';
 import {createClient as createService} from '@supabase/supabase-js';
@@ -22,8 +24,8 @@ async function authorized(){
 export async function GET(){
  const {failure,user,service}=await authorized();
  if(failure)return response({available:false},failure);
- const {data,error}=await service.from('apu_digify_secrets').select('updated_at').eq('user_id',user.id).maybeSingle();
- return error?response({available:false},503):response({available:true,saved:!!data,session:'unverified'});
+ const {data,error}=await service.from('apu_digify_secrets').select('verified_artifact_present,session_verified_at,session_expires_at,revoked_at').eq('user_id',user.id).maybeSingle();
+ return error?response({available:false},503):response({available:true,saved:!!data,session:getDigifySessionStatus(data)});
 }
 export async function POST(request){
  if(request.headers.get('origin')!==new URL(request.url).origin||!request.headers.get('content-type')?.startsWith('application/json'))return response({saved:false},403);
@@ -36,6 +38,6 @@ export async function POST(request){
  catch {return response({saved:false},400);}
  if(!credentials)return response({saved:false},400);
  const ciphertext=sealDigifyCredentials(credentials,user.id,encryption);
- const {error}=await service.from('apu_digify_secrets').upsert({user_id:user.id,ciphertext,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+ const {error}=await service.from('apu_digify_secrets').upsert({user_id:user.id,ciphertext,credential_revision:randomUUID(),session_ciphertext:null,session_verified_at:null,session_expires_at:null,revoked_at:null,updated_at:new Date().toISOString()},{onConflict:'user_id'});
  return error?response({saved:false},503):response({saved:true,session:'unverified'});
 }
