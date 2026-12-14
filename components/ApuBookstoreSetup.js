@@ -6,6 +6,8 @@ import {
   changeBookstoreSetup, isBookstoreSetup,
 } from '../lib/apu/bookstore-onboarding.mjs';
 
+import ApuDigifySignIn from './ApuDigifySignIn';
+
 const empty = { industry: '', platform: '', sources: [], source_url: '' };
 const table = 'apu_customer_setup';
 
@@ -13,6 +15,7 @@ export default function ApuBookstoreSetup({ db, userId }) {
   const [values, setValues] = useState(empty);
   const [status, setStatus] = useState('loading');
   const [message, setMessage] = useState('');
+  const [saveVersion, setSaveVersion] = useState(0);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
@@ -47,6 +50,7 @@ export default function ApuBookstoreSetup({ db, userId }) {
     try {
       const { error } = await db.from(table).upsert({ user_id: userId, ...values, source_url: values.source_url.trim() || null }, { onConflict: 'user_id' });
       if (error) throw error;
+      setSaveVersion(v => v + 1);
       setMessage('انتخاب‌های APU ذخیره شد.');
     } catch {
       setMessage('ذخیره انجام نشد. فعال بودن اشتراک را بررسی کن و دوباره تلاش کن.');
@@ -85,6 +89,7 @@ export default function ApuBookstoreSetup({ db, userId }) {
         <button type="submit" className="customer-primary" disabled={status !== 'ready' || !isBookstoreSetup(values)}>{status === 'saving' ? 'در حال ذخیره…' : 'ذخیره انتخاب‌ها'}</button>
       </div>
     </form>}
+    {values.platform==='digify'&&<ApuDigifySignIn key={saveVersion}/>}
     <p className="customer-footnote">در این مرحله فقط انتخاب‌ها ذخیره می‌شوند؛ اتصال و دریافت خودکار اطلاعات فعال نمی‌شود.</p>
     {message && <p role="status">{message}</p>}
   </section>;

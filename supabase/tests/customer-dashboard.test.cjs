@@ -23,6 +23,9 @@ assert(navHtml(dash([sub('site_builder')])).includes('سایر محصولات')&
 assert(!navHtml(dash([sub('site_builder')])).includes('سیستم APU'));
 assert(dash([sub('apu')]).includes('سیستم APU'));
 assert(dash([sub('apu')],'apu').includes('APU_BOOKSTORE_SETUP'));
+assert(dash([sub('apu')],'sources').includes('APU_BOOKSTORE_SETUP'));
+assert(dash([sub('apu')],'rules').includes('APU_BOOKSTORE_SETUP'));
+assert(!navHtml(dash([sub('apu')],'apu')).includes('فاکتورها و گفت‌وگو'));
 assert(!dash([],'apu').includes('APU_BOOKSTORE_SETUP'));
 assert(!dash([sub('apu')]).includes('مدیریت منابع'));
 // CRM subscribers land on "Today" (work waiting) instead of the service catalogue; others keep the catalogue.
