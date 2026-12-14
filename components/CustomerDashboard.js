@@ -1,6 +1,7 @@
 'use client';
 
 import {FREE_BUILDER_ENABLED} from '../lib/site-builder';
+import {groupDashboardProducts} from '../lib/dashboard-product-menu.mjs';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {Activity} from 'react';
@@ -79,6 +80,7 @@ export default function CustomerDashboard({ userId, initialTab='overview', hasAp
   const [notice, setNotice] = useState(loadError ? 'بخشی از اطلاعات حساب بارگذاری نشد. صفحه را تازه‌سازی کن؛ تنظیمات جدید همچنان قابل ثبت‌اند.' : '');
   const db = useMemo(() => createClient(), []);
   const dashboardNav=nav.filter(([id])=>!['sources','rules','builder'].includes(id));
+  const [otherProductsOpen,setOtherProductsOpen]=useState(['builder','crm','apu','sources','rules'].includes(initialTab));
   const [apuOpen,setApuOpen]=useState(['apu','sources','rules'].includes(initialTab));
   const currentServiceSubscriptions=subscriptionRows.filter(item=>new Date(item.starts_at).getTime()<=now&&new Date(item.expires_at).getTime()>now);
   const subscription=crmSubscription(subscriptionRows,now);
@@ -106,6 +108,17 @@ export default function CustomerDashboard({ userId, initialTab='overview', hasAp
     return()=>clearTimeout(timer);
   },[subscription.state,subscription.at,now]);
   const builderAccess=subscriptionRows.some(item=>item.store_products?.service_code==='site_builder');
+  const productGroups=groupDashboardProducts(subscriptionRows,now);
+  const productDefinitions={
+    site_builder:{id:'builder',label:'سایت‌ساز دلسا',Icon:PanelsTopLeft,open:builderAccess||FREE_BUILDER_ENABLED},
+    crm:{id:'crm',label:'سیما · CRM',Icon:WalletCards,open:true},
+    apu:{id:'apu',label:'سیستم APU',Icon:RefreshCw,open:apuAccess},
+  };
+  const renderProductMenuItem=code=>{
+    const {id,label,Icon,open}=productDefinitions[code];
+    if(code==='apu'&&open)return <div key={code} className="customer-nav-group"><button type="button" aria-expanded={apuOpen} onClick={()=>setApuOpen(v=>!v)} className={['apu','sources','rules'].includes(tab)?'active':''}><Icon size={19}/>{label}<span className="nav-new">{apuOpen?'−':'+'}</span></button>{apuOpen&&<div className="customer-nav-children">{[['apu','فاکتورها و گفت‌وگو',FileText],...nav.filter(([id])=>['sources','rules'].includes(id))].map(([id,label,ItemIcon])=><button key={id} className={tab===id?'active':''} onClick={()=>setTab(id)}><ItemIcon size={16}/>{label}</button>)}</div>}</div>;
+    return <button key={code} type="button" className={tab===id?'active':''} onClick={()=>{setTab(open?id:'account');setNotice('');}}><Icon size={19}/>{label}</button>;
+  };
   const currentNav = [...nav,['apu','سیستم APU',FileText],['crm','سیما · CRM',WalletCards]].find((item) => item[0] === tab);
   // With the CRM the first screen is "Today" (work waiting for the user), not a catalogue of services.
   const navLabel = (id, text) => id === 'overview' && crmAccess ? 'امروز' : text;
@@ -180,7 +193,14 @@ export default function CustomerDashboard({ userId, initialTab='overview', hasAp
       <Link href="/" className="brand"><img className="brand-mark" src="/delsa-mark.svg" alt=""/><span className="brand-word">DELSA</span></Link>
       <div className="customer-account"><span className="customer-avatar">{name?.trim()?.[0] || 'د'}</span><span><strong>{name}</strong><small dir="ltr">{phone}</small></span></div>
       <span className="customer-nav-title">پنل مشتری</span>
-      <nav>{dashboardNav.map(([id, label, Icon]) => <button key={id} onClick={() => { setTab(id); setNotice(''); }} className={tab === id ? 'active' : ''}><Icon size={19}/>{navLabel(id,label)}{id === 'support' && <span className="nav-new">پیام</span>}</button>)}{(builderAccess||FREE_BUILDER_ENABLED)&&<button className={tab==='builder'?'active':''} onClick={()=>setTab('builder')}><PanelsTopLeft size={19}/>سایت‌ساز دلسا</button>}<button className={tab==='crm'?'active':''} onClick={()=>{setTab('crm');setNotice('')}}><WalletCards size={19}/>سیما · CRM</button>{apuAccess&&<div className="customer-nav-group"><button aria-expanded={apuOpen} onClick={()=>setApuOpen(v=>!v)} className={['apu','sources','rules'].includes(tab)?'active':''}><RefreshCw size={19}/>سیستم APU<span className="nav-new">{apuOpen?'−':'+'}</span></button>{apuOpen&&<div className="customer-nav-children">{[['apu','فاکتورها و گفت‌وگو',FileText],...nav.filter(([id])=>['sources','rules'].includes(id))].map(([id,label,Icon])=><button key={id} className={tab===id?'active':''} onClick={()=>setTab(id)}><Icon size={16}/>{label}</button>)}</div>}</div>}</nav>
+      <nav>
+        {dashboardNav.map(([id, label, Icon]) => <button key={id} onClick={() => { setTab(id); setNotice(''); }} className={tab === id ? 'active' : ''}><Icon size={19}/>{navLabel(id,label)}{id === 'support' && <span className="nav-new">پیام</span>}</button>)}
+        {productGroups.active.map(renderProductMenuItem)}
+        {productGroups.other.length>0&&<div className="customer-nav-group">
+          <button type="button" aria-expanded={otherProductsOpen} onClick={()=>setOtherProductsOpen(v=>!v)}><WalletCards size={19}/>{productGroups.label}<span className="nav-new">{otherProductsOpen?'−':'+'}</span></button>
+          {otherProductsOpen&&<div className="customer-nav-children">{productGroups.other.map(renderProductMenuItem)}</div>}
+        </div>}
+      </nav>
       <div className="customer-sidebar-bottom"><div className="customer-help"><ShieldCheck size={19}/><strong>اطلاعات حساب امن است</strong><p>داده‌ها فقط برای حساب خودت در دسترس هستند.</p></div><form action="/auth/signout" method="post"><button className="customer-logout"><LogOut size={18}/>خروج از حساب</button></form><Link href="/" className="customer-back"><ArrowLeft size={17}/>بازگشت به سایت</Link></div>
     </aside>
     <section className="customer-content">
