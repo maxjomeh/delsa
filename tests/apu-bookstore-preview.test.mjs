@@ -49,3 +49,9 @@ test('books listed in a supplier file without confirmed positive stock cannot be
 test('new book needs validated destination fields even with confirmed stock',()=>{
  assert.deepEqual(plan([],{destinationFieldsVerified:false},{destinationComplete:true}),{action:'review',reason:'unverified-destination-fields'});
 });
+
+test('textual verification flags cannot write price, stock, or visibility',()=>{
+ const evidence={verifiedStock:'true',verifiedPrice:'true',destinationFieldsVerified:'true'};
+ assert.equal(plan([product],evidence).action,'unchanged');
+ assert.equal(plan([{...product,visibility:'hidden'}],evidence,{allowHiddenUpdates:true}).reason,'hidden-validation');
+});

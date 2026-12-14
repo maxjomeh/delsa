@@ -14,3 +14,17 @@ test('competing source records cannot both update one target',()=>{
  assert.deepEqual(out.map(r=>r.reason),['multiple-source-identities','multiple-source-identities']);
  assert.ok(out.every(r=>!r.changes));
 });
+
+test('an ISBN with mixed evidence goes to review in either supplier order',()=>{
+ const listing={...book,verifiedPrice:false,verifiedStock:false,destinationFieldsVerified:false};
+ const verified={...book,source:'gostaresh',sourceId:'g'};
+ for(const rows of [[listing,verified],[verified,listing]]){
+  const out=run(rows,[]);
+  assert.deepEqual(out,[{action:'review',reason:'source-conflict',storeId:'store',sourceKey:'isbn:'+book.isbn}]);
+ }
+});
+test('an ISBN with contradictory edition metadata cannot be used to add a book',()=>{
+ const other={...book,source:'gostaresh',sourceId:'g',edition:'دوم'};
+ const a={...book,edition:'اول'};
+ for(const rows of [[a,other],[other,a]])assert.equal(run(rows,[])[0].reason,'source-conflict');
+});
