@@ -30,11 +30,17 @@ export async function UserDashboard({initialTab='overview'}={}) {
     supabase.rpc('has_active_apu'),
     supabase.rpc('has_active_crm'),
   ]);
+  // Keep the pilot allowlist server-side and do not change subscription entitlement.
+  const pilotId = process.env.APU_BOOKSTORE_STATUS_CUSTOMER_ID?.trim();
+  const bookstorePilotStatus = pilotId && user.id === pilotId && profile?.role === 'customer'
+    ? { matchedIsbns: 1610 }
+    : null;
   const loadError = [sources, rules, runs, messages, store, subscriptions].some((result) => result.error);
   return <CustomerDashboard
     userId={user.id}
     initialTab={initialTab}
     hasApu={Boolean(entitlement.data)}
+    bookstorePilotStatus={bookstorePilotStatus}
     initialCrmEntitlement={crmEntitlement.error?'unavailable':crmEntitlement.data===true?'active':'denied'}
     name={profile?.full_name || 'خوش آمدی'}
     phone={profilePhone({ phone: profile?.phone || user.phone, email: profile?.email || user.email })}
