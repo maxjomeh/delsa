@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {isbn,previewBook} from '../lib/apu/bookstore-preview.mjs';
-const source={title:'سمفونی مردگان',publisher:'ققنوس',isbn:'9789643113445',destinationCategoryId:'fiction',image:'https://example.com/cover.jpg',verifiedPrice:true,price:500,verifiedStock:true,stock:3};
+const source={destinationFieldsVerified:true,title:'سمفونی مردگان',publisher:'ققنوس',isbn:'9789643113445',destinationCategoryId:'fiction',image:'https://example.com/cover.jpg',verifiedPrice:true,price:500,verifiedStock:true,stock:3};
 const product={id:'p1',title:source.title,publisher:source.publisher,isbn:source.isbn,visibility:'visible',categoryIds:['fiction'],price:400,stock:0};
 const plan=(p=[product],s={},o={})=>previewBook({source:{...source,...s},products:p,allowedCategoryIds:['fiction','audio'],protectedCategoryIds:['audio','events'],...o});
 test('ISBN normalization and validity',()=>{assert.equal(isbn('۹۷۸-۹۶۴۳۱۱۳۴۴۵'),source.isbn);assert.equal(isbn('9789643113446'),null);assert.equal(isbn('0-306-40615-2'),'9780306406157')});
@@ -32,4 +32,20 @@ test('hidden book remains unpublished without exact identity, availability or va
  }
  const ambiguous=plan([{...h,isbn:null,author:'نویسنده نمونه'}],{isbn:null,author:'نویسنده نمونه',destinationFieldsVerified:true},{allowHiddenUpdates:true});
  assert.equal(ambiguous.reason,'hidden-validation');
+});
+
+test('books listed in a supplier file without confirmed positive stock cannot be added',()=>{
+ for(const evidence of [
+  {stock:undefined,verifiedStock:false,availabilityHint:'listed'},
+  {stock:3,verifiedStock:false},
+  {stock:0,verifiedStock:true},
+  {stock:-1,verifiedStock:true},
+  {stock:1.5,verifiedStock:true},
+  {stock:3,verifiedStock:'true'}
+ ]){
+  assert.deepEqual(plan([],evidence,{destinationComplete:true}),{action:'review',reason:'unverified-saleable-stock'});
+ }
+});
+test('new book needs validated destination fields even with confirmed stock',()=>{
+ assert.deepEqual(plan([],{destinationFieldsVerified:false},{destinationComplete:true}),{action:'review',reason:'unverified-destination-fields'});
 });
