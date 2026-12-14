@@ -68,9 +68,9 @@ export default function ApuBookstoreSetup({ db, userId }) {
     <div className="customer-panel-title"><div><span>سیستم APU</span><h2>تنظیمات فروشگاه</h2></div></div>
     {status === 'loading' && <p role="status">در حال بارگذاری تنظیمات…</p>}
     {status === 'load-error' && <div role="alert">
-      تنظیمات بارگذاری نشد. <button type="button" className="customer-primary" onClick={() => setLoadAttempt(value => value + 1)}>تلاش دوباره</button>
+      ذخیرهٔ تنظیمات در این نسخه در دسترس نیست؛ می‌تونی مرحله‌ها را امتحان کنی. <button type="button" className="customer-primary" onClick={() => setLoadAttempt(value => value + 1)}>تلاش دوباره</button>
     </div>}
-    {['ready', 'saving'].includes(status) && <form className="customer-form" onSubmit={save}>
+    {['ready', 'saving', 'load-error'].includes(status) && <form className="customer-form" onSubmit={save}>
       {field('industry', 'صنف فروشگاه', APU_INDUSTRIES)}
       {values.industry === 'bookstore' && field('platform', 'سرویس‌دهندهٔ سایت', BOOKSTORE_PLATFORMS)}
       {Object.hasOwn(BOOKSTORE_PLATFORMS, values.platform) && <fieldset disabled={status === 'saving'}>
@@ -82,7 +82,7 @@ export default function ApuBookstoreSetup({ db, userId }) {
         <label>لینک منبع دیگر (اختیاری)<input type="url" dir="ltr" maxLength={500} placeholder="https://example.com" value={values.source_url} onChange={event=>select('source_url',event.target.value.trim())}/></label>
       </fieldset>}
       <div className="customer-form-actions">
-        <button type="submit" className="customer-primary" disabled={status === 'saving' || !isBookstoreSetup(values)}>{status === 'saving' ? 'در حال ذخیره…' : 'ذخیره انتخاب‌ها'}</button>
+        <button type="submit" className="customer-primary" disabled={status !== 'ready' || !isBookstoreSetup(values)}>{status === 'saving' ? 'در حال ذخیره…' : 'ذخیره انتخاب‌ها'}</button>
       </div>
     </form>}
     <p className="customer-footnote">در این مرحله فقط انتخاب‌ها ذخیره می‌شوند؛ اتصال و دریافت خودکار اطلاعات فعال نمی‌شود.</p>
