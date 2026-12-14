@@ -31,6 +31,7 @@ export async function UserDashboard({initialTab='overview'}={}) {
     supabase.rpc('has_active_crm'),
   ]);
   // Keep the pilot allowlist server-side and do not change subscription entitlement.
+  // Configure the branch-scoped variable before the Git-triggered preview build.
   const pilotId = process.env.APU_BOOKSTORE_STATUS_CUSTOMER_ID?.trim();
   const bookstorePilotStatus = pilotId && user.id === pilotId && profile?.role === 'customer'
     ? { matchedIsbns: 1610 }
