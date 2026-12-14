@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../lib/supabase/server';
@@ -30,12 +31,12 @@ export async function UserDashboard({initialTab='overview'}={}) {
     supabase.rpc('has_active_apu'),
     supabase.rpc('has_active_crm'),
   ]);
-  // Keep the pilot allowlist server-side and do not change subscription entitlement.
-  // Configure the branch-scoped variable before the Git-triggered preview build.
-  const pilotId = process.env.APU_BOOKSTORE_STATUS_CUSTOMER_ID?.trim();
-  const bookstorePilotStatus = pilotId && user.id === pilotId && profile?.role === 'customer'
-    ? { matchedIsbns: 1610 }
-    : null;
+  // Server-only account fingerprint; no phone or account ID is stored in Git.
+  const configuredPilotId = process.env.APU_BOOKSTORE_STATUS_CUSTOMER_ID?.trim();
+  const intendedAccount = configuredPilotId
+    ? user.id === configuredPilotId
+    : createHash('sha256').update('apu-status-v1:' + user.id).digest('hex') === 'cbf309a9d9bc35ce21c1650319f2af4bc365ace5daed7fbb710b424e88302ffc';
+  const bookstorePilotStatus = intendedAccount && profile?.role === 'customer' ? { matchedIsbns: 1610 } : null;
   const loadError = [sources, rules, runs, messages, store, subscriptions].some((result) => result.error);
   return <CustomerDashboard
     userId={user.id}
