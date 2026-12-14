@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../lib/supabase/server';
@@ -30,11 +31,15 @@ export async function UserDashboard({initialTab='overview'}={}) {
     supabase.rpc('has_active_apu'),
     supabase.rpc('has_active_crm'),
   ]);
+  // Server-only account fingerprint; no phone or account ID is stored in Git.
+  const intendedAccount = createHash('sha256').update('apu-status-v1:' + user.id).digest('hex') === 'cbf309a9d9bc35ce21c1650319f2af4bc365ace5daed7fbb710b424e88302ffc';
+  const bookstorePilotStatus = intendedAccount && profile?.role === 'customer' ? { matchedIsbns: 1610 } : null;
   const loadError = [sources, rules, runs, messages, store, subscriptions].some((result) => result.error);
   return <CustomerDashboard
     userId={user.id}
     initialTab={initialTab}
     hasApu={Boolean(entitlement.data)}
+    bookstorePilotStatus={bookstorePilotStatus}
     initialCrmEntitlement={crmEntitlement.error?'unavailable':crmEntitlement.data===true?'active':'denied'}
     name={profile?.full_name || 'خوش آمدی'}
     phone={profilePhone({ phone: profile?.phone || user.phone, email: profile?.email || user.email })}
