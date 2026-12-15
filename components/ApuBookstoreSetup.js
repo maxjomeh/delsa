@@ -16,6 +16,7 @@ export default function ApuBookstoreSetup({ db, userId, preview = false }) {
   const [status, setStatus] = useState('loading');
   const [savedPlatform, setSavedPlatform] = useState('');
   const [sampleTested, setSampleTested] = useState(false);
+  const [saveSucceeded, setSaveSucceeded] = useState(false);
   const [message, setMessage] = useState('');
   const [saveVersion, setSaveVersion] = useState(0);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -52,6 +53,7 @@ export default function ApuBookstoreSetup({ db, userId, preview = false }) {
   function select(field, value) {
     setMessage('');
     setSampleTested(false);
+    setSaveSucceeded(false);
     setValues(current => changeBookstoreSetup(current, field, value));
   }
 
@@ -59,11 +61,13 @@ export default function ApuBookstoreSetup({ db, userId, preview = false }) {
     event.preventDefault();
     if (status !== 'ready' || !isBookstoreSetup(values)) return;
     setStatus('saving');
+    setSaveSucceeded(false);
     setMessage('');
     try {
       if (preview) {
         saveBookstorePreview(window.sessionStorage, userId, values);
         setSavedPlatform(values.platform);
+        setSaveSucceeded(true);
         setMessage('انتخاب‌های آزمایشی فقط در همین تب ذخیره شد.');
         return;
       }
@@ -71,6 +75,7 @@ export default function ApuBookstoreSetup({ db, userId, preview = false }) {
       if (error) throw error;
       setSavedPlatform(values.platform);
       setSaveVersion(v => v + 1);
+      setSaveSucceeded(true);
       setMessage('انتخاب‌های APU ذخیره شد.');
     } catch {
       setMessage(preview ? 'ذخیرهٔ آزمایشی در مرورگر انجام نشد.' : 'ذخیره انجام نشد. فعال بودن اشتراک را بررسی کن و دوباره تلاش کن.');
@@ -88,7 +93,7 @@ export default function ApuBookstoreSetup({ db, userId, preview = false }) {
     </label>;
   }
 
-  return <section className="customer-panel" dir="rtl" aria-label="راه‌اندازی APU">
+  return <section className="customer-panel apu-bookstore-setup" dir="rtl" aria-label="راه‌اندازی APU">
     <div className="customer-panel-title"><div><span>سیستم APU</span><h2>تنظیمات فروشگاه</h2></div></div>
     {preview && <p role="note">پیش‌نمایش آزمایشی: انتخاب‌ها فقط در همین تب ذخیره می‌شوند. از رمز واقعی استفاده نکن.</p>}
     {status === 'loading' && <p role="status">در حال بارگذاری تنظیمات…</p>}
@@ -107,21 +112,25 @@ export default function ApuBookstoreSetup({ db, userId, preview = false }) {
         <label>لینک منبع دیگر (اختیاری)<input type="url" dir="ltr" maxLength={500} placeholder="https://example.com" value={values.source_url} onChange={event=>select('source_url',event.target.value.trim())}/></label>
       </fieldset>}
       <div className="customer-form-actions">
-        <button type="submit" className="customer-primary" disabled={status !== 'ready' || !isBookstoreSetup(values)}>{status === 'saving' ? 'در حال ذخیره…' : 'ذخیره انتخاب‌ها'}</button>
+        <button type="submit" className="customer-primary" disabled={status !== 'ready' || !isBookstoreSetup(values)}>{status === 'saving' ? 'در حال ذخیره…' : saveSucceeded ? '✓ ذخیره شد' : 'ذخیره انتخاب‌ها'}</button>
+      </div>
+      <div className="apu-save-feedback">
+        <p role="status">{message}</p>
+        {!message && status === 'ready' && !isBookstoreSetup(values) && <p>برای ذخیره، صنف و سرویس‌دهنده را انتخاب کن و حداقل یک منبع وارد کن.</p>}
+        {preview && saveSucceeded && values.platform === 'digify' && <a href="#apu-preview-digify">رفتن به تست نمونهٔ ورود</a>}
       </div>
     </form>}
-    {values.platform === 'digify' && preview && <section aria-label="نمونه ورود دیجی‌فای">
+    {values.platform === 'digify' && preview && <section id="apu-preview-digify" aria-label="نمونه ورود دیجی‌فای">
       <h3>نمونه ورود دیجی‌فای</h3>
       <label>نام کاربری نمونه <input readOnly value="demo-bookstore" dir="ltr"/></label>
       <label>رمز نمونه <input readOnly type="password" value="demo-only" dir="ltr"/></label>
-      <button type="button" className="customer-primary" disabled={savedPlatform !== 'digify'} onClick={() => setSampleTested(true)}>تست نمونهٔ ورود</button>
+      <button type="button" className="customer-primary" disabled={savedPlatform !== 'digify'} onClick={() => setSampleTested(true)}>{sampleTested ? '✓ تست نمونه انجام شد' : 'تست نمونهٔ ورود'}</button>
       {savedPlatform !== 'digify' && <p>اول انتخاب‌ها را در همین پیش‌نمایش ذخیره کن.</p>}
-      {sampleTested && <p role="status">فرم نمونه امتحان شد؛ هیچ درخواستی به دیجی‌فای ارسال نشد.</p>}
+      {sampleTested && <p className="apu-sample-feedback" role="status">تست نمونه انجام شد. این تست به دیجی‌فای وصل نمی‌شود.</p>}
     </section>}
     {values.platform === 'digify' && !preview && status !== 'load-error' && (savedPlatform === 'digify'
       ? <ApuDigifySignIn key={saveVersion}/>
       : <p>انتخاب‌ها را ذخیره کن تا در دسترس بودن فرم ورود دیجی‌فای بررسی شود.</p>)}
     <p className="customer-footnote">اتصال خودکار دیجی‌فای از این فرم فعال نمی‌شود.</p>
-    {message && <p role="status">{message}</p>}
   </section>;
 }
