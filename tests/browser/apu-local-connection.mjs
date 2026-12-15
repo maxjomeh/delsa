@@ -1,0 +1,87 @@
+// Run with APU_CHROMIUM_PATH pointing to a locally installed Chromium.
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const {build}=require('esbuild');
+import {chromium} from 'playwright-core';
+import {createServer} from 'node:http';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+
+const root=await mkdtemp(join(tmpdir(),'apu-browser-test-'));
+const servers=[];
+async function serve(handler){
+ const server=createServer(handler);
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ servers.push(server);
+ return 'http://127.0.0.1:'+server.address().port;
+}
+let browser;
+try{
+ const shop=await serve((req,res)=>res.end('Fixture bookstore'));
+ let scenario,visits,token;
+ const panel=await serve(async(req,res)=>{
+  res.setHeader('Content-Type','text/html; charset=utf-8');
+  if(req.url==='/auth'&&req.method==='POST'){
+   let body='';for await(const chunk of req)body+=chunk;
+   assert.equal(body,'username=fixture&password=synthetic');
+   token=randomUUID();
+   res.writeHead(303,{'Set-Cookie':'sid='+token+'; Max-Age=600; HttpOnly; SameSite=Strict','Location':'/products'});return res.end();
+  }
+  if(req.url==='/auth')return res.end('<form method="post"><label>Username<input name="username"></label><label>Password<input name="password" type="password"></label><button>Sign in</button></form>');
+  if(req.url!=='/products')return res.end();
+  visits++;
+  if(!req.headers.cookie?.includes('sid='+token)||(scenario==='expired'&&visits>=3)){
+   res.writeHead(303,{Location:'/auth'});return res.end();
+  }
+  if(scenario==='challenge'&&visits>=3)return res.end('کد تأیید');
+  const storefront=scenario==='wrong'&&visits>=3?panel:shop;
+  res.end('<button>محصول جدید</button><button onclick="window.open(\''+storefront+'\')">مشاهده فروشگاه</button>');
+ });
+ Object.assign(process.env,{APU_BROWSER_FIXTURE_ORIGIN:panel,APU_BROWSER_FIXTURE_STORE_ORIGIN:shop,
+  APU_BROWSER_PROFILE_ROOT:root,APU_BROWSER_PROFILE_KEY:randomBytes(32).toString('base64'),
+  PLATFORM_CREDENTIALS_ENCRYPTION_KEY:randomBytes(32).toString('base64'),NEXT_PUBLIC_SUPABASE_URL:panel,SUPABASE_SERVICE_ROLE_KEY:'synthetic'});
+ // Bundle the production component and route. Substitute the database boundary only.
+ const shared={bundle:true,write:false,logLevel:'silent'};
+ const js=(await build({...shared,stdin:{contents:"import React from 'react';import {createRoot} from 'react-dom/client';import Form from './components/ApuDigifySignIn.js';createRoot(document.body).render(<Form/>);",resolveDir:process.cwd(),loader:'jsx'},loader:{'.js':'jsx'},jsx:'automatic'})).outputFiles[0].text;
+ const mockDb={auth:{getUser:async()=>({data:{user:{id:'00000000-0000-4000-8000-000000000001'}}})},rpc:async()=>({data:true}),
+  from(table){return {select(){return this},eq(){return this},async maybeSingle(){return {data:table==='apu_customer_setup'?{platform:'digify'}:table==='customer_stores'?{website:shop}:mockDb.secret}},
+   async upsert(row){mockDb.secret=row;return {}}};}};
+ globalThis.apuFixtureDb=mockDb;
+ const route=(await build({...shared,entryPoints:['app/api/apu/digify-credentials/route.js'],platform:'node',format:'cjs',packages:'external',plugins:[{name:'fixture-db',setup(b){
+  b.onResolve({filter:/lib\/supabase\/server$|^@supabase\/supabase-js$/},()=>({path:'db',namespace:'fixture'}));
+  b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const createClient=()=>globalThis.apuFixtureDb;'}));
+ }}]})).outputFiles[0].text;
+ const mod={exports:{}};new Function('require','module','exports',route)(createRequire(import.meta.url),mod,mod.exports);
+ const app=await serve(async(req,res)=>{
+  if(req.url==='/bundle.js'){res.setHeader('Content-Type','application/javascript');return res.end(js);}
+  if(req.url!=='/api/apu/digify-credentials'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end('<body><script src="/bundle.js"></script>');}
+  let body='';for await(const chunk of req)body+=chunk;
+  const request=new Request(app+req.url,{method:req.method,headers:req.headers,body:body||undefined});
+  const result=await mod.exports[req.method](request);
+  res.writeHead(result.status,Object.fromEntries(result.headers));res.end(await result.text());
+ });
+ browser=await chromium.launch({executablePath:process.env.APU_CHROMIUM_PATH});
+ const page=await browser.newPage();await page.goto(app);
+ for(scenario of ['success','wrong','expired','challenge']){
+  visits=0;
+  await page.getByLabel('نام کاربری دیجی‌فای').fill('fixture');
+  await page.getByLabel('رمز عبور دیجی‌فای').fill('synthetic');
+  const reply=page.waitForResponse(r=>r.request().method()==='POST');
+  await page.getByRole('button',{name:'اتصال به فروشگاه'}).click();
+  const result=await (await reply).json();assert.equal(result.session,scenario==='success'?'connected':'unverified',scenario);
+  await page.getByText(scenario==='success'?'نشست فعال دیجی‌فای تأیید شده.':'اطلاعات ورود ذخیره شده؛ ورود به دیجی‌فای هنوز تأیید نشده.',{exact:true}).waitFor();
+  assert.equal(visits,3);console.log(scenario,result.session);
+  if(scenario==='success'){
+   await page.reload();
+   await page.getByText('نشست فعال دیجی‌فای تأیید شده.',{exact:true}).waitFor();
+   assert.equal(visits,5);
+  }
+ }
+}finally{
+ await browser?.close();
+ for(const server of servers)server.close();
+ await rm(root,{recursive:true,force:true});
+}

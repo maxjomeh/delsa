@@ -26,11 +26,12 @@ export default function ApuDigifySignIn(){
  async function submit(e){
   e.preventDefault();if(availability!=='ready'||busy)return;
   const form=e.currentTarget, fields=new FormData(form);
-  setBusy(true);setNotice('');
+  setBusy(true);setSession('unverified');setNotice('');
   try{
    const result=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fields.get('username'),password:fields.get('password')})});
    if(!result.ok)throw new Error();
-   form.reset();setSession('unverified');setNotice('اطلاعات رمزگذاری و ذخیره شد؛ ورود به دیجی‌فای هنوز تأیید نشده است.');
+   const {session}=await result.json();
+   form.reset();setSession(Object.hasOwn(sessionLabels,session)?session:'unverified');
   }catch{form.elements.password.value='';setNotice('ذخیره انجام نشد. رمز در فرم نگه داشته نشد.');}
   finally{setBusy(false);}
  }
@@ -44,7 +45,7 @@ export default function ApuDigifySignIn(){
    <fieldset disabled={availability!=='ready'||busy}>
     <label>نام کاربری دیجی‌فای<input name="username" autoComplete="off" maxLength={255} required dir="ltr"/></label>
     <label>رمز عبور دیجی‌فای<input name="password" type="password" autoComplete="new-password" maxLength={500} required dir="ltr"/></label>
-    <button disabled={availability!=='ready'||busy} className="customer-primary" type="submit">{busy?'در حال ذخیره…':'ذخیرهٔ امن اطلاعات ورود'}</button>
+    <button disabled={availability!=='ready'||busy} className="customer-primary" type="submit">{busy?'در حال بررسی اتصال…':'اتصال به فروشگاه'}</button>
    </fieldset>
   </form>
   {notice&&<p role="status">{notice}</p>}
