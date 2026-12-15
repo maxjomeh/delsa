@@ -1,0 +1,17 @@
+# Single-account read-only pilot
+
+Use a dedicated Linux host with a private desktop, a sandbox-capable system Chromium, Node 24, and a private persistent encrypted volume. Run the protected Next.js application and its child worker as an unprivileged pilot OS account. Start Next from the repository root with the scripts and playwright-core installed. The worker depends on a local profile and executable and is unsuitable for an ephemeral serverless function. Keep this host behind the pilot access boundary.
+
+Configure APU_PILOT_ACCOUNT_ID as the permitted Delsa user UUID and APU_PILOT_WEBSITE as the exact HTTPS website already registered for that customer. Set APU_PILOT_REVISION to the existing credential_revision if there is a secret row, otherwise use a newly generated enrollment UUID. A revoked row blocks verification. Set APU_BROWSER_PROFILE_ROOT to a canonical directory owned by the worker with mode 0700 on the encrypted volume, APU_BROWSER_PROFILE_KEY to a stable secret containing 32 random bytes encoded in base64, and APU_CHROMIUM_PATH to the system Chromium executable. Keep the key in host secret configuration. Leave both fixture-origin variables unset. Retain the existing Delsa Supabase authentication and service-role configuration.
+
+On the private desktop, with the worker configuration loaded, run:
+
+```sh
+node scripts/apu-browser-worker.mjs enroll "$APU_PILOT_ACCOUNT_ID" "$APU_PILOT_REVISION" "$APU_PILOT_WEBSITE"
+```
+
+The authorized operator signs in on the official Digify page in the dedicated browser, completes any provider prompts personally and presses Enter in the terminal. The worker closes the browser and checks the products panel and the visible storefront link twice in separate browser launches. Only a successful reopened check prints verified. Later, the APU connection button requests the same check from a separate background process. The request carries only the verify action. A successful result describes the session at check time. A missing browser, failed inspection, changed account entitlement, mismatched website or visible challenge prevents confirmation. Stop the worker and withdraw the host enrollment when retiring the pilot. Rotate the revision and dispose of the old profile under the operator's storage policy. A leftover profile lock requires confirming all associated Chromium processes have exited before operator recovery.
+
+## Local acceptance evidence
+
+From the repository root, run `APU_CHROMIUM_PATH=/path/to/chromium node tests/browser/apu-local-connection.mjs` and `node --test tests/apu*.test.mjs`. The browser test exercises the APU form, route and child-process contract with local HTTP fixtures, a SQLite file and a synthetic Delsa authentication adapter. It verifies reopening, a different shop, expired login, a manual challenge and loss of access. The public panel selectors, Chromium sandbox on the pilot host, encrypted volume and deployed Delsa authentication path still require an authorized pilot acceptance run.

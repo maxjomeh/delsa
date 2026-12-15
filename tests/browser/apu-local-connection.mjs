@@ -1,3 +1,5 @@
+import {DatabaseSync} from 'node:sqlite';
+import {createDigifyBrowserPilot} from '../../lib/apu/digify-browser-pilot.mjs';
 // Run with APU_CHROMIUM_PATH pointing to a locally installed Chromium.
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
@@ -46,9 +48,18 @@ try{
  // Bundle the production component and route. Substitute the database boundary only.
  const shared={bundle:true,write:false,logLevel:'silent'};
  const js=(await build({...shared,stdin:{contents:"import React from 'react';import {createRoot} from 'react-dom/client';import Form from './components/ApuDigifySignIn.js';createRoot(document.body).render(<Form/>);",resolveDir:process.cwd(),loader:'jsx'},loader:{'.js':'jsx'},jsx:'automatic'})).outputFiles[0].text;
- const mockDb={auth:{getUser:async()=>({data:{user:{id:'00000000-0000-4000-8000-000000000001'}}})},rpc:async()=>({data:true}),
-  from(table){return {select(){return this},eq(){return this},async maybeSingle(){return {data:table==='apu_customer_setup'?{platform:'digify'}:table==='customer_stores'?{website:shop}:mockDb.secret}},
-   async upsert(row){mockDb.secret=row;return {}}};}};
+ const db=new DatabaseSync(join(root,'pilot.sqlite'));
+ const account='00000000-0000-4000-8000-000000000001';
+ db.exec('CREATE TABLE fixtures (kind TEXT, owner TEXT, value TEXT NOT NULL, PRIMARY KEY(kind,owner))');
+ const put=db.prepare('INSERT OR REPLACE INTO fixtures VALUES(?,?,?)');
+ const get=db.prepare('SELECT value FROM fixtures WHERE kind=? AND owner=?');
+ const seed=(kind,value)=>put.run(kind,account,JSON.stringify(value));
+ seed('apu_customer_setup',{platform:'digify'});seed('customer_stores',{website:shop});seed('active',true);
+ const mockDb={auth:{getUser:async()=>({data:{user:{id:account}}})},
+  rpc:async()=>({data:JSON.parse(get.get('active',account).value)}),
+  from(table){return {select(){return this},eq(column,id){this.owner=id;return this},async maybeSingle(){
+   return {data:JSON.parse(get.get(table,this.owner)?.value??'null')};},
+   async upsert(row){put.run(table,row.user_id,JSON.stringify(row));return {}}};}};
  globalThis.apuFixtureDb=mockDb;
  const route=(await build({...shared,entryPoints:['app/api/apu/digify-credentials/route.js'],platform:'node',format:'cjs',packages:'external',plugins:[{name:'fixture-db',setup(b){
   b.onResolve({filter:/lib\/supabase\/server$|^@supabase\/supabase-js$/},()=>({path:'db',namespace:'fixture'}));
@@ -80,6 +91,38 @@ try{
    assert.equal(visits,5);
   }
  }
+ // Exercise the passwordless form and actual child process against the same disk profile.
+ scenario='success';visits=0;
+ const revision=JSON.parse(get.get('apu_digify_secrets',account).value).credential_revision;
+ Object.assign(process.env,{NODE_ENV:'test',APU_PILOT_ACCOUNT_ID:account,APU_PILOT_REVISION:revision,APU_PILOT_WEBSITE:shop});
+ const pilot=createDigifyBrowserPilot({chromium,profileRoot:root,profileKey:process.env.APU_BROWSER_PROFILE_KEY,
+  executablePath:process.env.APU_CHROMIUM_PATH,fixtureOrigin:panel,fixtureStoreOrigin:shop});
+ await pilot.withProfile({accountId:account,credentialRevision:revision},({signIn})=>signIn({username:'fixture',password:'synthetic'}));
+ await page.reload();
+ const button=page.getByRole('button',{name:'اتصال به فروشگاه'});
+ await page.getByText('نشست فعال دیجی‌فای تأیید شده.',{exact:true}).waitFor();
+ assert.equal(await page.locator('input[type=password]').count(),0);
+ for(scenario of ['success','wrong','expired','challenge']){
+  visits=1;
+  const reply=page.waitForResponse(r=>r.request().method()==='POST');
+  await button.click();
+  assert.equal((await (await reply).json()).session,scenario==='success'?'connected':'unverified');
+  assert.equal(visits,3);
+  console.log('worker + SQLite:',scenario);
+ }
+ for(const [kind,value,expected] of [
+  ['customer_stores',{website:panel},'unverified'],
+  ['apu_digify_secrets',{credential_revision:revision,revoked_at:new Date().toISOString()},'reconnect-required'],
+ ]){
+  seed(kind,value);visits=0;
+  const reply=page.waitForResponse(r=>r.request().method()==='POST');await button.click();
+  assert.equal((await (await reply).json()).session,expected);assert.equal(visits,0);
+ }
+ seed('active',false);
+ const forbidden=page.waitForResponse(r=>r.request().method()==='POST');
+ await button.click();assert.equal((await forbidden).status(),403);
+ db.close();
+
 }finally{
  await browser?.close();
  for(const server of servers)server.close();

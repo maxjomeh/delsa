@@ -1,3 +1,4 @@
+import {verifyPilot} from '../../../../lib/apu/official-browser-connection.mjs';
 import {randomUUID} from 'node:crypto';
 import {checkLocalBrowser} from '../../../../lib/apu/local-browser-connection.mjs';
 import {NextResponse} from 'next/server';
@@ -12,13 +13,14 @@ async function authorized(){
  const db=await createClient();
  const {data:{user}}=await db.auth.getUser();
  if(!user)return {failure:401};
+ if(process.env.APU_PILOT_ACCOUNT_ID&&process.env.APU_PILOT_ACCOUNT_ID!==user.id)return {failure:403};
  const {data:entitlement,error}=await db.rpc('has_active_apu');
  if(error||entitlement!==true)return {failure:403};
  const {data:setup,error:setupError}=await db.from('apu_customer_setup').select('platform').eq('user_id',user.id).maybeSingle();
  if(setupError||setup?.platform!=='digify')return {failure:409};
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL, key=process.env.SUPABASE_SERVICE_ROLE_KEY;
  const encryption=process.env.PLATFORM_CREDENTIALS_ENCRYPTION_KEY;
- if(!url||!key||Buffer.from(encryption??'','base64').length!==32)return {failure:503};
+ if(!url||!key||(!process.env.APU_PILOT_ACCOUNT_ID&&Buffer.from(encryption??'','base64').length!==32))return {failure:503};
  return {user,service:createService(url,key,{auth:{persistSession:false,autoRefreshToken:false}}),encryption};
 }
 async function sessionFor(user, service, credentials, revision){
@@ -28,16 +30,21 @@ async function sessionFor(user, service, credentials, revision){
    service.from('customer_stores').select('website').eq('customer_id',user.id).maybeSingle(),
   ]);
   if(secret.error||store.error)throw new Error('Connection identity unavailable');
-  if(!secret.data)return null;
-  return {accountId:user.id,credentialRevision:secret.data.credential_revision,
-   expectedWebsite:store.data?.website,revoked:!!secret.data.revoked_at};
+  const pilot=process.env.APU_PILOT_ACCOUNT_ID===user.id;
+  if(!secret.data&&!pilot)return null;
+  return {accountId:user.id,credentialRevision:secret.data?.credential_revision??process.env.APU_PILOT_REVISION,
+   expectedWebsite:store.data?.website,revoked:!!secret.data?.revoked_at};
  };
  const identity=await readIdentity();
  if(!identity)return 'not-connected';
  if(identity.revoked)return 'reconnect-required';
  if(!identity.expectedWebsite||(revision&&revision!==identity.credentialRevision))return 'unverified';
- const session=await checkLocalBrowser(identity,credentials);
- if(session==='connected'&&JSON.stringify(await readIdentity())!==JSON.stringify(identity))return 'unverified';
+ const session=process.env.APU_PILOT_ACCOUNT_ID
+  ? await verifyPilot(identity) : await checkLocalBrowser(identity,credentials);
+ if(session==='connected'){
+  const final=await authorized();
+  if(final.user?.id!==user.id||JSON.stringify(await readIdentity())!==JSON.stringify(identity))return 'unverified';
+ }
  return session;
 }
 export async function GET(){
@@ -45,13 +52,18 @@ export async function GET(){
  if(failure)return response({available:false},failure);
  try {
   const session=await sessionFor(user,service);
-  return response({available:true,saved:session!=='not-connected',session});
+  return response({pilot:!!process.env.APU_PILOT_ACCOUNT_ID,available:true,saved:session!=='not-connected',session});
  }catch{return response({available:false},503);}
 }
 export async function POST(request){
  if(request.headers.get('origin')!==new URL(request.url).origin||!request.headers.get('content-type')?.startsWith('application/json'))return response({saved:false},403);
  const {failure,user,service,encryption}=await authorized();
  if(failure)return response({saved:false},failure);
+ if(process.env.APU_PILOT_ACCOUNT_ID){
+  if(await request.text()!=='{"action":"verify"}')return response({session:'unverified'},400);
+  const session=await sessionFor(user,service).catch(()=> 'unverified');
+  return response({session});
+ }
  const len=Number(request.headers.get('content-length'));
  if(Number.isFinite(len)&&len>8192)return response({saved:false},413);
  let credentials;
