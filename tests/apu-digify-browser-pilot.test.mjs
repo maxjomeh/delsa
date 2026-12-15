@@ -70,3 +70,28 @@ test('persistent browser profiles are isolated, stable between jobs, and locked 
   assert.ok((await readdir(profileRoot)).every(x=>/^[a-f0-9]{64}$/.test(x)));
  } finally {await rm(profileRoot,{recursive:true,force:true});}
 });
+
+test('connection proof requires a second successful browser inspection after closing and reopening', async () => {
+ const profileRoot=await mkdtemp(join(tmpdir(),'apu-restart-proof-'));
+ const profileKey=randomBytes(32).toString('base64');
+ try {
+  for(const [visits,expectedResult,launches] of [
+   [[{},{}],{status:'verified',stage:'reopened'},2],
+   [[{},{navigated:origin+'/auth'}],{status:'interactive-login-required',stage:'reopened'},2],
+   [[{},{shop:'https://other-bookstore.example/'}],{status:'store-mismatch',stage:'reopened'},2],
+   [[{challenge:true}],{status:'interactive-login-required',stage:'initial'},1],
+  ]) {
+   let opened=0,closed=0;
+   const browser={launchPersistentContext:async()=>{
+    const f=fixture(visits[opened++]||{});
+    return {...f.context,close:async()=>{closed++;}};
+   }};
+   const pilot=createDigifyBrowserPilot({chromium:browser,profileRoot,profileKey});
+   assert.deepEqual(await pilot.verifyAfterRestart({
+    accountId:id,credentialRevision,expectedWebsite:expected,
+   }),expectedResult);
+   assert.equal(opened,launches);
+   assert.equal(closed,launches);
+  }
+ } finally {await rm(profileRoot,{recursive:true,force:true});}
+});
