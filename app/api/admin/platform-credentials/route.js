@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createClient as createService } from '@supabase/supabase-js';
+import { apuCustomerIdIsValid, readAdminDigifyStatus } from '../../../../lib/apu/admin-digify-status.mjs';
 import { createClient } from '../../../../lib/supabase/server';
 
 export const runtime = 'nodejs';
@@ -31,9 +33,20 @@ async function requireAdmin() {
   return { db, user };
 }
 
-export async function GET() {
+export async function GET(request) {
   const { db, response } = await requireAdmin();
   if (response) return response;
+  const id = new URL(request.url).searchParams.get('apuCustomerId');
+  if (id !== null) {
+    const headers = { 'Cache-Control': 'no-store, private' };
+    if (!apuCustomerIdIsValid(id))
+      return NextResponse.json({ available: false }, { status: 400, headers });
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const status = url && key
+      ? await readAdminDigifyStatus(createService(url, key, { auth: { persistSession: false, autoRefreshToken: false } }), id)
+      : { available: false };
+    return NextResponse.json(status, { headers });
+  }
   const [{ data: customers, error: customerError }, { data: credentials, error: credentialError }] = await Promise.all([
     db.from('profiles').select('id,full_name,phone,email').order('created_at', { ascending: false }).limit(500),
     db.from('customer_platform_credentials').select('id,customer_id,platform,username,created_at').order('created_at', { ascending: false }).limit(1000),
