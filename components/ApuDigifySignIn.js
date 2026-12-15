@@ -38,7 +38,7 @@ export default function ApuDigifySignIn(){
   <h3>ورود دیجی‌فای</h3>
   <p>ذخیرهٔ اطلاعات ورود به معنی اتصال فعال به دیجی‌فای نیست.</p>
   {availability==='checking'&&<p role="status">در حال بررسی امکان ذخیرهٔ امن…</p>}
-  {availability==='unavailable'&&<p role="status">اول تنظیمات فروشگاه را ذخیره کن. اگر قبلاً ذخیره شده، ثبت اطلاعات ورود در این نسخه هنوز در دسترس نیست. <button type="button" onClick={()=>{setAvailability('checking');setAttempt(x=>x+1);}}>بررسی دوباره</button></p>}
+  {availability==='unavailable'&&<p role="status">تنظیمات ذخیره شده، اما ثبت امن اطلاعات ورود دیجی‌فای فعلاً در دسترس نیست. <button type="button" onClick={()=>{setAvailability('checking');setAttempt(x=>x+1);}}>بررسی دوباره</button></p>}
   {availability==='ready'&&<p role="status">{sessionLabels[session]}</p>}
   <form className="customer-form" onSubmit={submit}>
    <fieldset disabled={availability!=='ready'||busy}>

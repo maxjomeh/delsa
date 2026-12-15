@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import {
   APU_INDUSTRIES, BOOKSTORE_PLATFORMS, BOOKSTORE_SOURCES,
-  changeBookstoreSetup, isBookstoreSetup,
+  changeBookstoreSetup, isBookstoreSetup, readBookstorePreview, saveBookstorePreview,
 } from '../lib/apu/bookstore-onboarding.mjs';
 
 import ApuDigifySignIn from './ApuDigifySignIn';
@@ -11,9 +11,11 @@ import ApuDigifySignIn from './ApuDigifySignIn';
 const empty = { industry: '', platform: '', sources: [], source_url: '' };
 const table = 'apu_customer_setup';
 
-export default function ApuBookstoreSetup({ db, userId }) {
+export default function ApuBookstoreSetup({ db, userId, preview = false }) {
   const [values, setValues] = useState(empty);
   const [status, setStatus] = useState('loading');
+  const [savedPlatform, setSavedPlatform] = useState('');
+  const [sampleTested, setSampleTested] = useState(false);
   const [message, setMessage] = useState('');
   const [saveVersion, setSaveVersion] = useState(0);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -24,10 +26,20 @@ export default function ApuBookstoreSetup({ db, userId }) {
     setMessage('');
     async function load() {
       try {
+        if (preview) {
+          const saved = readBookstorePreview(window.sessionStorage, userId);
+          if (!canceled) {
+            setValues(saved || empty);
+            setSavedPlatform(saved?.platform || '');
+            setStatus('ready');
+          }
+          return;
+        }
         const { data, error } = await db.from(table).select('industry,platform,sources,source_url').eq('user_id', userId).maybeSingle();
         if (canceled) return;
         if (error) throw error;
         setValues(isBookstoreSetup(data) ? {...data,source_url:data.source_url??''} : empty);
+        setSavedPlatform(isBookstoreSetup(data) ? data.platform : '');
         setStatus('ready');
       } catch {
         if (!canceled) setStatus('load-error');
@@ -35,10 +47,11 @@ export default function ApuBookstoreSetup({ db, userId }) {
     }
     load();
     return () => { canceled = true; };
-  }, [db, userId, loadAttempt]);
+  }, [db, userId, loadAttempt, preview]);
 
   function select(field, value) {
     setMessage('');
+    setSampleTested(false);
     setValues(current => changeBookstoreSetup(current, field, value));
   }
 
@@ -48,12 +61,19 @@ export default function ApuBookstoreSetup({ db, userId }) {
     setStatus('saving');
     setMessage('');
     try {
+      if (preview) {
+        saveBookstorePreview(window.sessionStorage, userId, values);
+        setSavedPlatform(values.platform);
+        setMessage('انتخاب‌های آزمایشی فقط در همین تب ذخیره شد.');
+        return;
+      }
       const { error } = await db.from(table).upsert({ user_id: userId, ...values, source_url: values.source_url.trim() || null }, { onConflict: 'user_id' });
       if (error) throw error;
+      setSavedPlatform(values.platform);
       setSaveVersion(v => v + 1);
       setMessage('انتخاب‌های APU ذخیره شد.');
     } catch {
-      setMessage('ذخیره انجام نشد. فعال بودن اشتراک را بررسی کن و دوباره تلاش کن.');
+      setMessage(preview ? 'ذخیرهٔ آزمایشی در مرورگر انجام نشد.' : 'ذخیره انجام نشد. فعال بودن اشتراک را بررسی کن و دوباره تلاش کن.');
     } finally {
       setStatus('ready');
     }
@@ -70,6 +90,7 @@ export default function ApuBookstoreSetup({ db, userId }) {
 
   return <section className="customer-panel" dir="rtl" aria-label="راه‌اندازی APU">
     <div className="customer-panel-title"><div><span>سیستم APU</span><h2>تنظیمات فروشگاه</h2></div></div>
+    {preview && <p role="note">پیش‌نمایش آزمایشی: انتخاب‌ها فقط در همین تب ذخیره می‌شوند. از رمز واقعی استفاده نکن.</p>}
     {status === 'loading' && <p role="status">در حال بارگذاری تنظیمات…</p>}
     {status === 'load-error' && <div role="alert">
       ذخیرهٔ تنظیمات در این نسخه در دسترس نیست؛ می‌تونی مرحله‌ها را امتحان کنی. <button type="button" className="customer-primary" onClick={() => setLoadAttempt(value => value + 1)}>تلاش دوباره</button>
@@ -89,8 +110,18 @@ export default function ApuBookstoreSetup({ db, userId }) {
         <button type="submit" className="customer-primary" disabled={status !== 'ready' || !isBookstoreSetup(values)}>{status === 'saving' ? 'در حال ذخیره…' : 'ذخیره انتخاب‌ها'}</button>
       </div>
     </form>}
-    {values.platform==='digify'&&<ApuDigifySignIn key={saveVersion}/>}
-    <p className="customer-footnote">در این مرحله فقط انتخاب‌ها ذخیره می‌شوند؛ اتصال و دریافت خودکار اطلاعات فعال نمی‌شود.</p>
+    {values.platform === 'digify' && preview && <section aria-label="نمونه ورود دیجی‌فای">
+      <h3>نمونه ورود دیجی‌فای</h3>
+      <label>نام کاربری نمونه <input readOnly value="demo-bookstore" dir="ltr"/></label>
+      <label>رمز نمونه <input readOnly type="password" value="demo-only" dir="ltr"/></label>
+      <button type="button" className="customer-primary" disabled={savedPlatform !== 'digify'} onClick={() => setSampleTested(true)}>تست نمونهٔ ورود</button>
+      {savedPlatform !== 'digify' && <p>اول انتخاب‌ها را در همین پیش‌نمایش ذخیره کن.</p>}
+      {sampleTested && <p role="status">فرم نمونه امتحان شد؛ هیچ درخواستی به دیجی‌فای ارسال نشد.</p>}
+    </section>}
+    {values.platform === 'digify' && !preview && status !== 'load-error' && (savedPlatform === 'digify'
+      ? <ApuDigifySignIn key={saveVersion}/>
+      : <p>انتخاب‌ها را ذخیره کن تا در دسترس بودن فرم ورود دیجی‌فای بررسی شود.</p>)}
+    <p className="customer-footnote">اتصال خودکار دیجی‌فای از این فرم فعال نمی‌شود.</p>
     {message && <p role="status">{message}</p>}
   </section>;
 }

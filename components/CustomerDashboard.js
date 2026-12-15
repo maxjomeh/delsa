@@ -39,7 +39,7 @@ const nav = [
 
 const planLabels = { demo: 'دمو', month: 'یک‌ماهه', quarter: 'سه‌ماهه', year: 'یک‌ساله' };
 
-export default function CustomerDashboard({ userId, initialTab='overview', hasApu=false, initialCrmEntitlement='checking', name, phone, initialSources, initialRules, initialRuns, initialMessages, store, subscriptions, loadError }) {
+export default function CustomerDashboard({ userId, initialTab='overview', hasApu=false, apuSetupPreview=false, initialCrmEntitlement='checking', name, phone, initialSources, initialRules, initialRuns, initialMessages, store, subscriptions, loadError }) {
   const [tab, setTab] = useState(['sources','rules'].includes(initialTab)?'apu':[...nav.map(n=>n[0]),'apu','crm'].includes(initialTab)?initialTab:'overview');
   const [apuAccess,setApuAccess]=useState(hasApu);
   const [crmRequest,setCrmRequest]=useState(null);
@@ -221,7 +221,7 @@ export default function CustomerDashboard({ userId, initialTab='overview', hasAp
 
 
         {tab==='crm'&&crmAccess&&<SimaWorkspace userId={userId} request={crmRequest} connection={crmConnection} onAccount={()=>setTab('account')} onSupport={()=>setTab('support')}/>}
-        {tab === 'apu' && (apuAccess?<ApuBookstoreSetup db={db} userId={userId}/>:<section className="customer-panel">اشتراک APU فعال نیست. برای ادامه، اشتراک را تمدید کنید.</section>)}
+        {tab === 'apu' && (apuAccess?<ApuBookstoreSetup db={db} userId={userId} preview={apuSetupPreview}/>:<section className="customer-panel">اشتراک APU فعال نیست. برای ادامه، اشتراک را تمدید کنید.</section>)}
 
 
 
