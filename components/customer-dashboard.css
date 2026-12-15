@@ -148,3 +148,8 @@ html .customer-shell .support-welcome strong{font-size:16px}
  body:has(.customer-shell) .visitor-chat-popup{bottom:calc(132px + env(safe-area-inset-bottom))}
 }
 @media(max-width:640px){html .customer-shell .customer-topbar{display:none}html .customer-shell .customer-main{padding-top:16px}}
+
+.apu-bookstore-setup .apu-save-feedback{grid-column:1/-1;text-align:start}
+.apu-bookstore-setup .apu-save-feedback p{margin:0 0 .4rem}
+.apu-bookstore-setup .apu-save-feedback p:empty{margin:0}
+.apu-bookstore-setup .customer-primary:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
