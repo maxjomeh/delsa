@@ -34,6 +34,7 @@ export async function UserDashboard({initialTab='overview'}={}) {
   return <CustomerDashboard
     userId={user.id}
     initialTab={initialTab}
+    apuSetupPreview={process.env.VERCEL_ENV === 'preview'}
     hasApu={Boolean(entitlement.data)}
     initialCrmEntitlement={crmEntitlement.error?'unavailable':crmEntitlement.data===true?'active':'denied'}
     name={profile?.full_name || 'خوش آمدی'}

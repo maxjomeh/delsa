@@ -13,10 +13,20 @@ assert(overview([sub('site_builder')]).includes('ورود به سایت‌ساز
 assert(overview([sub('apu')]).includes('منابع فعال APU'));
 assert(!overview([sub('apu')]).includes('ورود به سایت‌ساز'));
 assert(overview([]).includes('هنوز اشتراک فعالی نداری'));
-const Dashboard=load('components/CustomerDashboard.js',{'../lib/site-builder':{FREE_BUILDER_ENABLED:true},'react':fakeReact,'next/link':({children,...p})=>React.createElement('a',p,children),'next/dynamic':()=>()=>null,'./ChatMessage':()=>null,'./crm/CrmOnboarding':({access})=>React.createElement('i',null,'CRM_'+access.state),'./crm/useCrmConnection':()=>({}),'../lib/crm/commercial-readiness.mjs':require(root+'lib/crm/commercial-readiness.mjs'),'./TodayBoard':()=>React.createElement('i',null,'TODAY_BOARD'),'./ApuWorkspace':()=>null,'./CustomerServiceOverview':Overview,'../lib/supabase/client':{createClient:()=>({})},'../lib/subscription-days':{daysRemainingIran:()=>1},'lucide-react':icons}).default;
+const Dashboard=load('components/CustomerDashboard.js',{'../lib/site-builder':{FREE_BUILDER_ENABLED:true},'../lib/dashboard-product-menu.mjs':require(root+'lib/dashboard-product-menu.mjs'),'react':fakeReact,'next/link':({children,...p})=>React.createElement('a',p,children),'next/dynamic':()=>()=>null,'./ChatMessage':()=>null,'./crm/CrmOnboarding':({access})=>React.createElement('i',null,'CRM_'+access.state),'./crm/useCrmConnection':()=>({}),'../lib/crm/commercial-readiness.mjs':require(root+'lib/crm/commercial-readiness.mjs'),'./TodayBoard':()=>React.createElement('i',null,'TODAY_BOARD'),'./ApuWorkspace':()=>null,'./ApuBookstoreSetup':()=>React.createElement('i',null,'APU_BOOKSTORE_SETUP'),'./CustomerServiceOverview':Overview,'../lib/supabase/client':{createClient:()=>({})},'../lib/subscription-days':{daysRemainingIran:()=>1},'lucide-react':icons}).default;
 const dash=(subs,initialTab='overview',initialCrmEntitlement='active')=>renderToStaticMarkup(React.createElement(Dashboard,{userId:'test',name:'مشتری',initialTab,initialCrmEntitlement,hasApu:subs.some(s=>s.product_id==='apu'),subscriptions:subs,initialSources:[],initialRules:[],initialRuns:[],initialMessages:[]}));
-assert(!dash([sub('site_builder')]).includes('سیستم APU'));
+const navHtml=html=>html.match(/<nav>[\s\S]*?<\/nav>/)?.[0]??'';
+assert(navHtml(dash([])).includes('محصولات')&&!navHtml(dash([])).includes('سایر محصولات'));
+assert(!navHtml(dash([])).includes('سیما · CRM'));
+assert(navHtml(dash([],'crm')).includes('سیما · CRM')&&navHtml(dash([],'crm')).includes('سیستم APU'));
+assert(navHtml(dash([sub('site_builder')])).includes('سایر محصولات')&&navHtml(dash([sub('site_builder')])).includes('سایت‌ساز دلسا'));
+assert(!navHtml(dash([sub('site_builder')])).includes('سیستم APU'));
 assert(dash([sub('apu')]).includes('سیستم APU'));
+assert(dash([sub('apu')],'apu').includes('APU_BOOKSTORE_SETUP'));
+assert(dash([sub('apu')],'sources').includes('APU_BOOKSTORE_SETUP'));
+assert(dash([sub('apu')],'rules').includes('APU_BOOKSTORE_SETUP'));
+assert(!navHtml(dash([sub('apu')],'apu')).includes('فاکتورها و گفت‌وگو'));
+assert(!dash([],'apu').includes('APU_BOOKSTORE_SETUP'));
 assert(!dash([sub('apu')]).includes('مدیریت منابع'));
 // CRM subscribers land on "Today" (work waiting) instead of the service catalogue; others keep the catalogue.
 assert(dash([sub('crm')]).includes('TODAY_BOARD'));
