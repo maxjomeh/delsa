@@ -7,12 +7,13 @@ const {build}=require('esbuild');
 import {chromium} from 'playwright-core';
 import {createServer} from 'node:http';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rename,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 
 const root=await mkdtemp(join(tmpdir(),'apu-browser-test-'));
+const profiles=join(root,'profiles');
 const servers=[];
 async function serve(handler){
  const server=createServer(handler);
@@ -43,7 +44,7 @@ try{
   res.end('<button>محصول جدید</button><button onclick="window.open(\''+storefront+'\')">مشاهده فروشگاه</button>');
  });
  Object.assign(process.env,{APU_BROWSER_FIXTURE_ORIGIN:panel,APU_BROWSER_FIXTURE_STORE_ORIGIN:shop,
-  APU_BROWSER_PROFILE_ROOT:root,APU_BROWSER_PROFILE_KEY:randomBytes(32).toString('base64'),
+  APU_BROWSER_PROFILE_ROOT:profiles,APU_BROWSER_PROFILE_KEY:randomBytes(32).toString('base64'),
   PLATFORM_CREDENTIALS_ENCRYPTION_KEY:randomBytes(32).toString('base64'),NEXT_PUBLIC_SUPABASE_URL:panel,SUPABASE_SERVICE_ROLE_KEY:'synthetic'});
  // Bundle the production component and route. Substitute the database boundary only.
  const shared={bundle:true,write:false,logLevel:'silent'};
@@ -95,13 +96,32 @@ try{
  scenario='success';visits=0;
  const revision=JSON.parse(get.get('apu_digify_secrets',account).value).credential_revision;
  Object.assign(process.env,{NODE_ENV:'test',APU_PILOT_ACCOUNT_ID:account,APU_PILOT_REVISION:revision,APU_PILOT_WEBSITE:shop});
- const pilot=createDigifyBrowserPilot({chromium,profileRoot:root,profileKey:process.env.APU_BROWSER_PROFILE_KEY,
+ const pilot=createDigifyBrowserPilot({chromium,profileRoot:profiles,profileKey:process.env.APU_BROWSER_PROFILE_KEY,
   executablePath:process.env.APU_CHROMIUM_PATH,fixtureOrigin:panel,fixtureStoreOrigin:shop});
  await pilot.withProfile({accountId:account,credentialRevision:revision},({signIn})=>signIn({username:'fixture',password:'synthetic'}));
  await page.reload();
  const button=page.getByRole('button',{name:'اتصال به فروشگاه'});
  await page.getByText('نشست فعال دیجی‌فای تأیید شده.',{exact:true}).waitFor();
  assert.equal(await page.locator('input[type=password]').count(),0);
+ // Model replacing the worker's filesystem while retaining its private profile volume.
+ // Each click starts a new OS process. SQLite, the fixture shop and the browser stay up.
+ const retained=join(root,'offline-profiles');
+ await rename(profiles,retained);
+ async function checkWithFreshWorker(expected){
+  visits=0;
+  const reply=page.waitForResponse(r=>r.request().method()==='POST');
+  await button.click();
+  const result=await reply;
+  assert.deepEqual(result.request().postDataJSON(),{action:'verify'});
+  assert.deepEqual(await result.json(),{session:expected});
+  await page.getByText(expected==='connected'?'نشست فعال دیجی‌فای تأیید شده.':'نشست فروشگاه تأیید نشده است.',{exact:true}).waitFor();
+  assert.equal(visits,expected==='connected'?2:1);
+ }
+ await checkWithFreshWorker('unverified');
+ await rename(profiles,join(root,'empty-worker-profiles'));
+ await rename(retained,profiles);
+ await checkWithFreshWorker('connected');
+ console.log('fresh worker: empty storage unverified; retained private storage connected');
  for(scenario of ['success','wrong','expired','challenge']){
   visits=1;
   const reply=page.waitForResponse(r=>r.request().method()==='POST');

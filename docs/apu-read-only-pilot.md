@@ -15,3 +15,13 @@ The authorized operator signs in on the official Digify page in the dedicated br
 ## Local acceptance evidence
 
 From the repository root, run `APU_CHROMIUM_PATH=/path/to/chromium node tests/browser/apu-local-connection.mjs` and `node --test tests/apu*.test.mjs`. The browser test exercises the APU form, route and child-process contract with local HTTP fixtures, a SQLite file and a synthetic Delsa authentication adapter. It verifies reopening, a different shop, expired login, a manual challenge and loss of access. The public panel selectors, Chromium sandbox on the pilot host, encrypted volume and deployed Delsa authentication path still require an authorized pilot acceptance run.
+
+## Vercel Sandbox feasibility review
+
+Vercel offers a Linux microVM and an interactive desktop tool. This makes a Chromium worker plausible. The live pilot still requires a sandbox-capable Chromium launch and an authenticated operator-only desktop on the same private profile. The desktop tool retains files across sessions and is billed to the team. Its availability alone does not establish a private, unrecorded enrollment channel.
+
+Sandbox persistence defaults to a filesystem snapshot on stop. A signed-in browser profile contains reusable login state. For an eventual cloud test use explicitly ephemeral compute (`persistent: false`), no snapshot calls and no desktop that automatically preserves the signed-in filesystem. A private account-specific Drive is a candidate for a separate persistent mount. Verify volume ownership, encryption, access, exclusive mounting, retention and deletion before putting a real profile there. Keep the profile key outside the VM disk. Confirm crash and timeout behavior, platform logs, desktop recording and screenshot controls. Exclude profiles, traces, screenshots, cookies and storage exports from build outputs and Git. If a protected operator-only enrollment surface is unavailable, leave enrollment disabled.
+
+The available team metadata did not establish the target plan, remaining quota or zero incremental charge. Sandbox compute, Drive use and snapshot storage have distinct billing dimensions. No Vercel resource was created. The local acceptance test detaches the synthetic profile directory between fresh worker processes, checks that the button fails with empty storage and checks recovery after the same private directory returns. This models a retained volume; cloud VM termination, Drive remount and desktop privacy require provider-side acceptance.
+
+Official references: [Sandbox pricing and quotas](https://vercel.com/docs/sandbox/pricing), [session persistence](https://vercel.com/kb/guide/vercel-sandbox-duration-and-persistence), [persistent Drives](https://vercel.com/kb/guide/vercel-drives).
