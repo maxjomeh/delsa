@@ -95,3 +95,24 @@ test('connection proof requires a second successful browser inspection after clo
   }
  } finally {await rm(profileRoot,{recursive:true,force:true});}
 });
+
+test('Chromium receives only browser settings and refuses a redirected enrollment',async()=>{
+ const profileRoot=await mkdtemp(join(tmpdir(),'apu-enroll-'));
+ const chromium={async launchPersistentContext(path,options){
+  assert.equal(options.chromiumSandbox,true);
+  assert.equal(options.headless,false);
+  assert.equal(Object.hasOwn(options.env,'APU_BROWSER_PROFILE_KEY'),false);
+  assert.equal(Object.hasOwn(options.env,'SUPABASE_SERVICE_ROLE_KEY'),false);
+  const page={
+   route:async()=>{},
+   goto:async()=>({ok:()=>true}),
+   url:()=> 'https://other.example/auth',
+  };
+  return {newPage:async()=>page,close:async()=>{}};
+ }};
+ try {
+  const pilot=createDigifyBrowserPilot({chromium,profileRoot,profileKey:randomBytes(32).toString('base64'),interactive:true});
+  await assert.rejects(pilot.withProfile({accountId:id,credentialRevision},
+   ({openOfficialLogin})=>openOfficialLogin()),/operator review/);
+ } finally {await rm(profileRoot,{recursive:true,force:true});}
+});

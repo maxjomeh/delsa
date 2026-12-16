@@ -45,6 +45,9 @@ try{
    res.writeHead(303,{Location:'/auth'});return res.end();
   }
   if(scenario==='challenge'&&visits>=3)return res.end('کد تأیید');
+  if(scenario==='otp'&&visits>=3)res.write('<input autocomplete="one-time-code">');
+  if(scenario==='lateChallenge'&&visits>=3)
+   res.write('<script>document.addEventListener("click",()=>document.body.append("کد تأیید"))</script>');
   const storefront=scenario==='wrong'&&visits>=3?panel:shop;
   res.end('<button>محصول جدید</button><button onclick="window.open(\''+storefront+'\')">مشاهده فروشگاه</button>');
  });
@@ -84,7 +87,7 @@ try{
  const page=await browser.newPage();
  if(!restoring){
  await page.goto(app);
- for(scenario of ['success','wrong','expired','challenge']){
+ for(scenario of ['success','wrong','expired','challenge','lateChallenge','otp']){
   visits=0;
   await page.getByLabel('نام کاربری دیجی‌فای').fill('fixture');
   await page.getByLabel('رمز عبور دیجی‌فای').fill('synthetic');
@@ -139,7 +142,7 @@ try{
  await rename(retained,profiles);
  await checkWithFreshWorker('connected');
  console.log('fresh worker: empty storage unverified; retained private storage connected');
- for(scenario of ['success','wrong','expired','challenge']){
+ for(scenario of ['success','wrong','expired','challenge','lateChallenge','otp']){
   visits=1;
   const reply=page.waitForResponse(r=>r.request().method()==='POST');
   await button.click();
