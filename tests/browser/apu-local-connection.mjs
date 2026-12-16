@@ -7,17 +7,21 @@ const {build}=require('esbuild');
 import {chromium} from 'playwright-core';
 import {createServer} from 'node:http';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {mkdtemp,rename,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,rename,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 
-const root=await mkdtemp(join(tmpdir(),'apu-browser-test-'));
+const phase=process.argv[2];
+if(phase && !['prepare','restore'].includes(phase))throw new Error('Invalid phase');
+const restoring=phase==='restore';
+const root=phase?'/mnt/apu/test/fixture-state':await mkdtemp(join(tmpdir(),'apu-browser-test-'));
+if(phase==='prepare')await mkdir(root,{mode:0o700});
 const profiles=join(root,'profiles');
 const servers=[];
 async function serve(handler){
  const server=createServer(handler);
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ await new Promise(resolve=>server.listen(phase?18400+servers.length:0,'127.0.0.1',resolve));
  servers.push(server);
  return 'http://127.0.0.1:'+server.address().port;
 }
@@ -28,6 +32,7 @@ try{
  const panel=await serve(async(req,res)=>{
   res.setHeader('Content-Type','text/html; charset=utf-8');
   if(req.url==='/auth'&&req.method==='POST'){
+   assert.equal(restoring,false);
    let body='';for await(const chunk of req)body+=chunk;
    assert.equal(body,'username=fixture&password=synthetic');
    token=randomUUID();
@@ -51,7 +56,7 @@ try{
  const js=(await build({...shared,stdin:{contents:"import React from 'react';import {createRoot} from 'react-dom/client';import Form from './components/ApuDigifySignIn.js';createRoot(document.body).render(<Form/>);",resolveDir:process.cwd(),loader:'jsx'},loader:{'.js':'jsx'},jsx:'automatic'})).outputFiles[0].text;
  const db=new DatabaseSync(join(root,'pilot.sqlite'));
  const account='00000000-0000-4000-8000-000000000001';
- db.exec('CREATE TABLE fixtures (kind TEXT, owner TEXT, value TEXT NOT NULL, PRIMARY KEY(kind,owner))');
+ if(!restoring)db.exec('CREATE TABLE fixtures (kind TEXT, owner TEXT, value TEXT NOT NULL, PRIMARY KEY(kind,owner))');
  const put=db.prepare('INSERT OR REPLACE INTO fixtures VALUES(?,?,?)');
  const get=db.prepare('SELECT value FROM fixtures WHERE kind=? AND owner=?');
  const seed=(kind,value)=>put.run(kind,account,JSON.stringify(value));
@@ -76,7 +81,9 @@ try{
   res.writeHead(result.status,Object.fromEntries(result.headers));res.end(await result.text());
  });
  browser=await chromium.launch({executablePath:process.env.APU_CHROMIUM_PATH});
- const page=await browser.newPage();await page.goto(app);
+ const page=await browser.newPage();
+ if(!restoring){
+ await page.goto(app);
  for(scenario of ['success','wrong','expired','challenge']){
   visits=0;
   await page.getByLabel('نام کاربری دیجی‌فای').fill('fixture');
@@ -92,14 +99,24 @@ try{
    assert.equal(visits,5);
   }
  }
+ }else{
+  token=JSON.parse(get.get('synthetic-token',account).value);
+  process.env.APU_BROWSER_PROFILE_KEY=JSON.parse(get.get('synthetic-key',account).value);
+ }
  // Exercise the passwordless form and actual child process against the same disk profile.
  scenario='success';visits=0;
  const revision=JSON.parse(get.get('apu_digify_secrets',account).value).credential_revision;
  Object.assign(process.env,{NODE_ENV:'test',APU_PILOT_ACCOUNT_ID:account,APU_PILOT_REVISION:revision,APU_PILOT_WEBSITE:shop});
  const pilot=createDigifyBrowserPilot({chromium,profileRoot:profiles,profileKey:process.env.APU_BROWSER_PROFILE_KEY,
   executablePath:process.env.APU_CHROMIUM_PATH,fixtureOrigin:panel,fixtureStoreOrigin:shop});
- await pilot.withProfile({accountId:account,credentialRevision:revision},({signIn})=>signIn({username:'fixture',password:'synthetic'}));
- await page.reload();
+ if(!restoring)await pilot.withProfile({accountId:account,credentialRevision:revision},({signIn})=>signIn({username:'fixture',password:'synthetic'}));
+ if(phase==='prepare'){
+  seed('synthetic-token',token);
+  seed('synthetic-key',process.env.APU_BROWSER_PROFILE_KEY);
+  db.close();
+  console.log('Prepared synthetic fixture');
+ }else{
+ await page.goto(app);
  const button=page.getByRole('button',{name:'اتصال به فروشگاه'});
  await page.getByText('نشست فعال دیجی‌فای تأیید شده.',{exact:true}).waitFor();
  assert.equal(await page.locator('input[type=password]').count(),0);
@@ -142,9 +159,10 @@ try{
  const forbidden=page.waitForResponse(r=>r.request().method()==='POST');
  await button.click();assert.equal((await forbidden).status(),403);
  db.close();
+ }
 
 }finally{
  await browser?.close();
  for(const server of servers)server.close();
- await rm(root,{recursive:true,force:true});
+ if(!phase)await rm(root,{recursive:true,force:true});
 }

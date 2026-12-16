@@ -22,6 +22,16 @@ Vercel offers a Linux microVM and an interactive desktop tool. This makes a Chro
 
 Sandbox persistence defaults to a filesystem snapshot on stop. A signed-in browser profile contains reusable login state. For an eventual cloud test use explicitly ephemeral compute (`persistent: false`), no snapshot calls and no desktop that automatically preserves the signed-in filesystem. A private account-specific Drive is a candidate for a separate persistent mount. Verify volume ownership, encryption, access, exclusive mounting, retention and deletion before putting a real profile there. Keep the profile key outside the VM disk. Confirm crash and timeout behavior, platform logs, desktop recording and screenshot controls. Exclude profiles, traces, screenshots, cookies and storage exports from build outputs and Git. If a protected operator-only enrollment surface is unavailable, leave enrollment disabled.
 
-The available team metadata did not establish the target plan, remaining quota or zero incremental charge. Sandbox compute, Drive use and snapshot storage have distinct billing dimensions. No Vercel resource was created. The local acceptance test detaches the synthetic profile directory between fresh worker processes, checks that the button fails with empty storage and checks recovery after the same private directory returns. This models a retained volume; cloud VM termination, Drive remount and desktop privacy require provider-side acceptance.
+## Two-machine synthetic acceptance
+
+The noncommercial test ran on two separate Vercel Sandbox sessions in iad1, both with persistent set to false, no exposed ports and a temporary 1 GiB Drive mounted at /mnt/apu. Both sessions stopped and the test Drive was deleted. No snapshot was requested. The test used Chromium 158, Node 24 and SQLite. A separate Chromium launch with chromiumSandbox enabled opened a test page successfully. The fixture suite uses its own launch settings.
+
+To reproduce, use a fresh private directory /mnt/apu/test on the test Drive, with the project files and dependencies there. Install libnss3, fonts-dejavu-core and fontconfig on each Ubuntu VM and set APU_CHROMIUM_PATH to the Chromium executable. Run these commands from that directory, one per VM.
+
+1. Run `node tests/browser/apu-local-connection.mjs prepare`. Wait for the prepared message and a successful exit. Stop the VM completely.
+2. Mount the same Drive in a fresh nonpersistent VM. Run `node tests/browser/apu-local-connection.mjs restore` within the synthetic cookie's ten-minute lifetime. The fixture rejects a new login during restoration. The passwordless APU form should verify the retained shop, fail with empty storage, and verify again when storage returns. Wrong shop, expiry and a challenge must fail.
+3. Stop the second VM and delete the disposable Drive.
+
+The SQLite fixture stores a generated synthetic server token and a test-only profile key alongside the disposable test profile. Keep real credentials and sessions out of this harness. Private interactive enrollment, real Delsa authorization and provider-side retention controls remain unverified.
 
 Official references: [Sandbox pricing and quotas](https://vercel.com/docs/sandbox/pricing), [session persistence](https://vercel.com/kb/guide/vercel-sandbox-duration-and-persistence), [persistent Drives](https://vercel.com/kb/guide/vercel-drives).
