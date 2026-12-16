@@ -1,0 +1,101 @@
+{
+  "name": "APU bookstore | Offline review",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "4b17ce10-117e-49a8-9f16-800000000000",
+      "name": "Manual start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {},
+      "onError": "stopWorkflow"
+    },
+    {
+      "id": "4b17ce10-117e-49a8-9f16-800000000001",
+      "name": "Synthetic bookstore",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json: {\"fixture\":\"bookstore-demo-v1\",\"industry\":\"bookstore\",\"platform\":\"digify\",\"sources\":[\"qoqnoos\",\"gostaresh\"],\"readOnly\":true}}];"
+      },
+      "onError": "stopWorkflow"
+    },
+    {
+      "id": "4b17ce10-117e-49a8-9f16-800000000002",
+      "name": "Read-only APU fixture",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst expected = {\"fixture\":\"bookstore-demo-v1\",\"industry\":\"bookstore\",\"platform\":\"digify\",\"sources\":[\"qoqnoos\",\"gostaresh\"],\"readOnly\":true};\nif (items.length !== 1 || Object.keys(items[0].json).length !== Object.keys(expected).length ||\n    Object.entries(expected).some(([key,value]) => JSON.stringify(items[0].json[key]) !== JSON.stringify(value))) {\n  throw new Error('Only the fixed bookstore fixture is allowed');\n}\n// Synthetic response contract. Matching remains in APU.\nreturn [{json: {fixture: expected.fixture, readOnly: true, status: 'review', changes: 0,\n  plan: [{source: 'qoqnoos', records: 3}, {source: 'gostaresh', records: 2}]}}];"
+      },
+      "onError": "stopWorkflow"
+    },
+    {
+      "id": "4b17ce10-117e-49a8-9f16-800000000003",
+      "name": "Review summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst result = items[0]?.json;\nif (items.length !== 1 || result?.fixture !== 'bookstore-demo-v1' || result.readOnly !== true ||\n    result.status !== 'review' || result.changes !== 0 || !Array.isArray(result.plan) ||\n    result.plan.length !== 2 || result.plan.some((row,i) =>\n      row?.source !== ['qoqnoos','gostaresh'][i] || row.records !== [3,2][i])) {\n  throw new Error('Invalid or failed APU fixture response');\n}\nreturn [{json: {fixture: result.fixture, status: result.status, readOnly: true,\n  sources: result.plan.length, recordsForReview: result.plan.reduce((total,row) => total + row.records,0),\n  changes: result.changes}}];"
+      },
+      "onError": "stopWorkflow"
+    }
+  ],
+  "connections": {
+    "Manual start": {
+      "main": [
+        [
+          {
+            "node": "Synthetic bookstore",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic bookstore": {
+      "main": [
+        [
+          {
+            "node": "Read-only APU fixture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read-only APU fixture": {
+      "main": [
+        [
+          {
+            "node": "Review summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
