@@ -58,7 +58,7 @@ assert.deepEqual(ind.filterOptions('books',[{attributes:{author:'الف'}}]),[],
 assert.deepEqual(ind.filterOptions('general',products),[]);
 
 // ---- template catalog v2: unique ids, every recipe/font/industry reference is valid, legacy sites keep rendering
-assert.equal(tpl.templates.length,12);assert.equal(new Set(tpl.allTemplates.map(t=>t.id)).size,24,'ids are unique across current and legacy templates');
+assert.equal(tpl.templates.length,13);assert.equal(new Set(tpl.allTemplates.map(t=>t.id)).size,25,'ids are unique across current and legacy templates');
 for(const t of tpl.templates){
  assert(t.recipe.includes('products')&&t.recipe[0]==='hero'&&t.recipe.at(-1)==='contact',t.id+' recipe');
  for(const type of t.recipe)assert(site.blockLabels[type],t.id+' unknown block '+type);
