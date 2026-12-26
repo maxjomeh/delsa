@@ -22,6 +22,7 @@
 @import './templates-v2/sorat.css';
 @import './templates-v2/mehr.css';
 @import './templates-v2/retro.css';
+@import './templates-v2/arasteh.css';
 @import './templates-v2/_surfaces.css';
 
 @keyframes v2-spin { to { rotate: 360deg; } }

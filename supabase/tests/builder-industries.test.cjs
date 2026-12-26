@@ -1,7 +1,7 @@
 const ts=require('typescript'),fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
 const root=path.resolve(__dirname,'../..');
-function load(file,mocks={}){const module={exports:{}};const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{fileName:'test.tsx',compilerOptions:{esModuleInterop:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText;vm.runInNewContext(code,{module,exports:module.exports,require:n=>mocks[n]||require(n),React:require('react'),globalThis:{crypto:require('crypto').webcrypto},console});return module.exports}
-const design=load('lib/builder-design.js'),ind=load('lib/builder-industries.js',{'./book-isbn':load('lib/book-isbn.js')}),fonts=load('lib/builder-fonts.js'),surfaces=load('lib/builder-surfaces.js'),tpl=load('lib/builder-templates.js'),site=load('lib/site-builder.js',{'./builder-design':design,'./builder-industries':ind,'./builder-templates':tpl,'./builder-fonts':fonts,'./builder-surfaces':surfaces});
+function load(file,mocks={}){const module={exports:{}};const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{fileName:'test.tsx',compilerOptions:{esModuleInterop:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText;vm.runInNewContext(code,{module,exports:module.exports,require:n=>mocks[n]||require(n),React:require('react'),globalThis:{crypto:require('crypto').webcrypto},console,URL});return module.exports}
+const design=load('lib/builder-design.js'),ind=load('lib/builder-industries.js',{'./book-isbn':load('lib/book-isbn.js')}),fonts=load('lib/builder-fonts.js'),surfaces=load('lib/builder-surfaces.js'),tpl=load('lib/builder-templates.js'),site=load('lib/site-builder.js',{'./arasteh-demo':load('lib/arasteh-demo.js'),'./builder-design':design,'./builder-industries':ind,'./builder-templates':tpl,'./builder-fonts':fonts,'./builder-surfaces':surfaces});
 
 // Registry is internally consistent and only references existing templates and block types.
 assert.deepEqual(ind.validateRegistry(site.templates.map(t=>t.id),Object.keys(site.blockLabels)),[]);
@@ -58,7 +58,7 @@ assert.deepEqual(ind.filterOptions('books',[{attributes:{author:'الف'}}]),[],
 assert.deepEqual(ind.filterOptions('general',products),[]);
 
 // ---- template catalog v2: unique ids, every recipe/font/industry reference is valid, legacy sites keep rendering
-assert.equal(tpl.templates.length,12);assert.equal(new Set(tpl.allTemplates.map(t=>t.id)).size,24,'ids are unique across current and legacy templates');
+assert.equal(tpl.templates.length,13);assert.equal(new Set(tpl.allTemplates.map(t=>t.id)).size,25,'ids are unique across current and legacy templates');
 for(const t of tpl.templates){
  assert(t.recipe.includes('products')&&t.recipe[0]==='hero'&&t.recipe.at(-1)==='contact',t.id+' recipe');
  for(const type of t.recipe)assert(site.blockLabels[type],t.id+' unknown block '+type);

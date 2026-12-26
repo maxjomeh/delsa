@@ -15,7 +15,8 @@
       "fix/cima-receipt-validation": false,
       "fix/cima-gapgpt-verification-diagnostics": false,
       "fix/cima-release-infrastructure": false,
-      "stabilize/cima-phase-1": false
+      "stabilize/cima-phase-1": false,
+      "feat/builder-arasteh-template": false
     }
   }
 }

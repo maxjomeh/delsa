@@ -146,3 +146,6 @@
 .igChip{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:1px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.9}
 .igChip[data-state=changed],.igChip[data-state=deleted]{border-color:#c2410c;color:var(--ink)}
 .igChange{margin-top:6px;font-size:13px}.igChange p{white-space:pre-wrap;margin:6px 0;color:var(--muted);line-height:1.9}.igChange small{display:block;margin:4px 0 8px;color:var(--muted)}
+
+/* Site-scoped optional brand asset: no change for older sites. */
+.website [data-part=brand-logo]{display:block;width:auto;max-width:min(100%,160px);height:44px;object-fit:contain;object-position:center}
