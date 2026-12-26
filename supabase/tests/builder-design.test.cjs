@@ -1,7 +1,7 @@
 const ts=require('typescript'),fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
 const root=path.resolve(__dirname,'../..');
 function load(file,mocks={}){const module={exports:{}};const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{fileName:'test.tsx',compilerOptions:{esModuleInterop:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText;vm.runInNewContext(code,{module,exports:module.exports,require:n=>mocks[n]||require(n),React:require('react'),globalThis:{crypto:require('crypto').webcrypto},console,URL});return module.exports}
-const design=load('lib/builder-design.js');const isbnLib=load('lib/book-isbn.js');const industriesLib=load('lib/builder-industries.js',{'./book-isbn':isbnLib});const commerceLib=load('lib/builder-commerce.js',{'./builder-industries':industriesLib});const site=load('lib/site-builder.js',{'./builder-design':design,'./builder-industries':industriesLib,'./builder-templates':load('lib/builder-templates.js'),'./builder-fonts':load('lib/builder-fonts.js'),'./builder-surfaces':load('lib/builder-surfaces.js')});
+const design=load('lib/builder-design.js');const isbnLib=load('lib/book-isbn.js');const industriesLib=load('lib/builder-industries.js',{'./book-isbn':isbnLib});const commerceLib=load('lib/builder-commerce.js',{'./builder-industries':industriesLib});const site=load('lib/site-builder.js',{'./arasteh-demo':load('lib/arasteh-demo.js'),'./builder-design':design,'./builder-industries':industriesLib,'./builder-templates':load('lib/builder-templates.js'),'./builder-fonts':load('lib/builder-fonts.js'),'./builder-surfaces':load('lib/builder-surfaces.js')});
 const old={template:'studio',color:'#ff642d',pages:[{id:'home',slug:'',title:'خانه',blocks:[{id:'a',type:'text',title:'متن قدیمی',text:'محتوای محفوظ',items:[]}]}]};
 const normalized=site.normalizeDocument(old);assert.equal(normalized.pages[0].columns,1);assert.equal(normalized.pages[0].gap,0);assert.equal(normalized.pages[0].blocks[0].text,'محتوای محفوظ');assert.deepEqual(JSON.parse(JSON.stringify(normalized.pages[0].blocks[0].style)),{});
 const custom={...old,pages:[{...old.pages[0],columns:3,gap:16,blocks:[{...old.pages[0].blocks[0],style:{paddingTop:80,span:2,background:'#ffffff',titleSize:42},mobileStyle:{titleSize:24,paddingTop:20}}]}]};const result=site.normalizeDocument(JSON.parse(JSON.stringify(site.normalizeDocument(custom))));assert.equal(result.pages[0].columns,3);assert.equal(result.pages[0].blocks[0].mobileStyle.titleSize,24);assert.equal(result.pages[0].blocks[0].style.span,2);
@@ -75,3 +75,11 @@ console.log('PASS: Arasteh registration, editable recipe, HTTPS logo normalizati
 
 const galleryDoc=site.normalizeDocument({...arasteh,pages:[{...arasteh.pages[0],blocks:[{...arasteh.pages[0].blocks[0],heroGallery:['https://example.test/one.jpg','javascript:alert(1)','https://example.test/one.jpg','http://example.test/insecure.jpg']}]}]});
 assert.deepEqual(JSON.parse(JSON.stringify(galleryDoc.pages[0].blocks[0].heroGallery)),['https://example.test/one.jpg']);
+const sampleDemo={enabled:true,assetBase:'https://demo.example/assets/',categories:[{id:'shirts',label:'Shirts',image:'shirt.jpg'}],products:[{id:'p1',title:'Sample',category:'shirts',img:'shirt.jpg',price:100000,stock:5,sizes:['M'],hex:'#123456'}],storyImage:'story.jpg',mark:'mark.png'};
+const demoDoc=site.normalizeDocument({...site.starter('arasteh','Sample','apparel'),demo:sampleDemo});
+assert.equal(demoDoc.demo.products.length,1);assert.equal(demoDoc.demo.products[0].stock,5);
+assert.equal(site.normalizeDocument({...demoDoc,template:'mehr'}).demo,undefined);
+assert.equal(site.normalizeDocument({...demoDoc,demo:{...sampleDemo,assetBase:'javascript:alert(1)'}}).demo,undefined);
+assert.equal(site.normalizeDocument({...demoDoc,demo:{...sampleDemo,products:[{...sampleDemo.products[0],img:'../../private.png'}]}}).demo,undefined);
+assert.equal(site.normalizeDocument(JSON.parse(JSON.stringify(demoDoc))).demo.products[0].id,'p1');
+console.log('PASS: display-only demo opt-in, site template guard, invalid asset rejection, draft round trip');
