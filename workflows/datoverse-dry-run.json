@@ -1,0 +1,131 @@
+{
+  "name": "Datoverse | APU private dry run",
+  "active": false,
+  "nodes": [
+    {
+      "id": "6b6aae6d-4173-46e2-ae12-6843859db6e2",
+      "name": "Manual dry run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        240
+      ]
+    },
+    {
+      "id": "9ba385b3-e491-413c-8482-850ea242f974",
+      "name": "Hourly dry run",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        480
+      ],
+      "disabled": true
+    },
+    {
+      "id": "cd966eca-4b98-4c0b-9147-fc67999b3d1d",
+      "name": "Request private fixture plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:18761/v1/fixture/plan",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=apu-{{ $execution.id }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 50000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "position": [
+        480,
+        240
+      ],
+      "onError": "stopWorkflow",
+      "retryOnFail": false
+    },
+    {
+      "id": "ad942536-7fe6-4c42-8bc2-d0d7ab977f00",
+      "name": "Review decisions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const report = $input.first().json;\nif (report.mode !== 'dry-run' || report.storeId !== 'datoverse-fixture' ||\n    report.writes !== 0 || report.status !== 'review' || !Array.isArray(report.decisions)) {\n  throw new Error('Invalid preview report');\n}\nreturn [{json: {runId: report.runId, status: report.status, writes: 0,\n  records: report.decisions.length, decisions: report.decisions}}];"
+      },
+      "position": [
+        720,
+        240
+      ],
+      "onError": "stopWorkflow"
+    }
+  ],
+  "connections": {
+    "Manual dry run": {
+      "main": [
+        [
+          {
+            "node": "Request private fixture plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hourly dry run": {
+      "main": [
+        [
+          {
+            "node": "Request private fixture plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request private fixture plan": {
+      "main": [
+        [
+          {
+            "node": "Review decisions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 60,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
