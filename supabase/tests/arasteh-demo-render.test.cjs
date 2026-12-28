@@ -43,3 +43,14 @@ assert.equal(light.heroLightImage,'https://demo.example/assets/light.webp');
 assert.equal(util.normalizeArastehDemo({...light,heroWide:false}).heroLightImage,undefined);
 for(const bad of ['http://demo.example/a.webp','https://user:pass@demo.example/a.webp','https://demo.example/a.webp?token=secret','javascript:alert(1)'])assert.equal(util.normalizeArastehDemo({...light,heroLightImage:bad}).heroLightImage,undefined);
 console.log('PASS: theme campaign variant remains opt-in and accepts only clean HTTPS asset URLs');
+
+// Homepage search submits only from local draft. Typing cannot mutate the catalog query or invoke scrolling.
+const searchSource=fs.readFileSync(path.join(root,'components/BuilderArastehDemo.js'),'utf8').split('function RelocatedSearch(')[1].split('function JumpMenu(')[0];
+assert.match(searchSource,/useState\(query\)/);
+assert.match(searchSource,/onChange=\{e=>\{setDraft\(/);
+assert.match(searchSource,/onSubmit=\{e=>\{e.preventDefault\(\);onQueryChange\(draft.trim\(\)\)/);
+assert.equal((searchSource.match(/onQueryChange\(/g)||[]).length,1);
+assert.doesNotMatch(searchSource,/scrollIntoView|scrollTo|location\./);
+assert.match(relocHtml,/enterKeyHint="search"/i);
+assert.match(relocHtml,/role="status" aria-live="polite"/);
+console.log('PASS: local draft changes are independent of catalog; explicit submit prevents navigation and scrolling; accessible result feedback');
