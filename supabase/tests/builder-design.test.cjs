@@ -96,3 +96,9 @@ assert.equal(site.normalizeDocument({...benefits,template:'mehr'}).launchBenefit
 const benefitsHtml=render(React.createElement(view,{name:'Preview',document:benefits,benefitsPending:true}));
 assert.match(benefitsHtml,/ارسال رایگان/);assert.match(benefitsHtml,/پرداخت درب منزل/);assert.match(benefitsHtml,/مرجوعی تا ۲۴ ساعت/);assert.match(benefitsHtml,/پس از آغاز فروش آنلاین/);
 console.log('PASS: launch benefits are optional and pending activation is explicit');
+const continuousHtml=render(React.createElement(view,{name:'Continuous preview',document:benefits}));
+assert.match(continuousHtml,/data-continuous-marquee/);
+assert.equal((continuousHtml.match(/data-part="marquee-group"/g)||[]).length,2);
+assert.equal((continuousHtml.match(/data-part="marquee-unit"/g)||[]).length,8);
+assert(!brandHtml.includes('data-continuous-marquee'));
+console.log('PASS: two equal repeating groups are opt-in, with four initial units each');

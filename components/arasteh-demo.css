@@ -236,3 +236,24 @@ body:has([data-arasteh-demo]) > .theme-toggle,body:has([data-arasteh-demo]) > .v
 [data-arasteh-demo][data-demo-nav-accent=navy][data-demo-theme=dark] .cam-category-text strong{color:#f4f0e9}
 [data-arasteh-demo][data-demo-nav-accent=navy] .cam-category-text :is(small,span,svg),
 [data-arasteh-demo][data-demo-nav-accent=navy][data-demo-theme=dark] .cam-category-text :is(small,span,svg){color:#d3ddef}
+
+/* Camaleo's own theme is authoritative, independent of the global preference. */
+body:has([data-arasteh-demo]) > .theme-toggle{display:none!important}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-theme=light]{
+ color-scheme:light;--bg:#f2eee7;--panel:#faf8f3;--panel2:#e8e4da;--ink:#233d32;--muted:#405b4c;--line:#c7d3c7;
+ --forest:#2a5542;--bone:#f2eee7;--living:#a7d83b;--site-accent-text:#24513c;--site-accent-fill:#2a5542;--site-on-accent:#fff;
+ background:var(--bg);color:var(--ink)
+}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-theme=dark]{background:#101e17;color:#f2eee7}
+[data-arasteh-demo][data-demo-theme=light] .cam-kicker{color:#3f624b}
+[data-arasteh-demo] .cam-story-copy .cam-kicker{color:#c3df9e}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo] .cam-story-copy p{color:#e1ece0}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo] [data-block=contact]>div>span:first-child{color:#e8f1de}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-theme=light] .cam-footer-links p{color:#3c5847}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-theme=light] :is(a,button).cam-forest-btn{background:#2a5542;color:#fff}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-theme=dark] :is(a,button).cam-forest-btn{background:#a7d83b;color:#183221}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo] .cam-theme-toggle span{color:inherit!important}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-theme=dark] :is(.cam-back-link,.cam-home-link,.cam-outline,.cam-size-grid button,.cam-filter-toggle){background:#203a2b;color:#f2eee7;border-color:#617862}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-theme=dark] :is(.cam-back-link,.cam-home-link,.cam-outline,.cam-filter-toggle):hover{background:#365e43;color:#fff}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-theme=dark] .cam-size-grid button[aria-pressed=true]{background:#a7d83b;color:#183221}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-theme=light] .cam-chat-reply{background:#e2eadf;color:#244333}
