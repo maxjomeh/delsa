@@ -176,3 +176,35 @@
 }
 [data-delsa-site][data-arasteh-demo][data-demo-theme=dark][data-template=arasteh]{color-scheme:dark;background:var(--bg);color:var(--ink)}
 body:has([data-arasteh-demo]) > .theme-toggle,body:has([data-arasteh-demo]) > .visitor-chat-root{display:none!important}
+
+/* Optional demo-specific contrast palette; normal stores and other demos unchanged. */
+[data-arasteh-demo][data-demo-nav-accent=navy] :is(.cam-category-pills button,.cam-jump-menu a){background:#24354a;border-color:#617b9d;color:#f4f2ee;box-shadow:none}
+[data-arasteh-demo][data-demo-nav-accent=navy] :is(.cam-category-pills button[aria-pressed=true],.cam-category-pills button:hover,.cam-jump-menu a:hover,.cam-jump-menu a:focus-visible){background:#66547d;color:#fff;border-color:#ba9fd7}
+[data-arasteh-demo][data-demo-nav-accent=navy] :is(.cam-category-pills button,.cam-jump-menu a):focus-visible{outline:2px solid #c8d6f1;outline-offset:2px}
+.cam-story-wordmark{display:flex;align-items:center;width:100%;margin-top:8px;color:#f2eee7}
+.cam-story-wordmark .cam-wordmark{width:min(230px,100%);height:auto;color:#f2eee7}
+.cam-detail-support{display:grid;place-items:center;min-width:54px;border:1px solid #aebfae;border-radius:11px;color:inherit;text-decoration:none}
+.cam-support-heading{display:flex;align-items:center;gap:14px;margin:22px 0}
+.cam-support-heading h1,.cam-support-heading p{margin:4px 0}
+.cam-support-icon{width:55px;height:55px;border-radius:16px;background:#24354a;color:#fff;display:grid;place-items:center;flex:none}
+.cam-support-chat{border:1px solid #9eb4a3;border-radius:20px;max-width:740px;margin:0 0 20px;overflow:hidden;padding:18px;background:#f9f7f0;color:#254437}
+.cam-support-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #cbd6c7;padding:0 0 14px}
+.cam-support-status span{font-size:.76rem;background:#66547d;color:#fff;border-radius:99px;padding:4px 12px;margin-inline-start:auto}
+.cam-chat-content{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow:auto;min-height:145px;padding:12px 0}
+.cam-chat-turn{display:flex;flex-direction:column;gap:10px}
+.cam-chat-content p{margin:0;max-width:90%;padding:10px 13px;border-radius:13px;font-size:.9rem;line-height:1.75;overflow-wrap:anywhere}
+.cam-chat-reply{background:#e2eadf;align-self:flex-start;color:#244333}
+.cam-chat-user{background:#24354a;align-self:flex-end;color:#f4f2ee}
+.cam-chat-topics{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 14px}
+.cam-chat-topics button{min-height:44px;background:#24354a;color:#fff;border:1px solid #617b9d;border-radius:99px;padding:6px 12px;font-size:.8rem}
+.cam-chat-input{display:flex;gap:7px;align-items:stretch}
+.cam-chat-input input{min-width:0;flex:1;background:#fff;color:#203e30;border:1px solid #9eb4a3;border-radius:10px;padding:10px 12px;font:inherit}
+.cam-chat-input button{min-width:48px;min-height:44px;display:grid;place-items:center;border:0;border-radius:10px;background:#2a5542;color:#fff}
+.cam-chat-input button:disabled{opacity:.5}
+.cam-support-chat>small{display:block;margin-top:12px;line-height:1.6;font-size:.75rem}
+[data-arasteh-demo][data-demo-theme=dark] .cam-support-chat{background:#1b3529;color:#f2eee7;border-color:#45634d}
+[data-arasteh-demo][data-demo-theme=dark] .cam-support-status{border-color:#45634d}
+[data-arasteh-demo][data-demo-theme=dark] .cam-chat-reply{background:#304c37;color:#eef3e7}
+[data-arasteh-demo][data-demo-theme=dark] .cam-chat-input input{background:#122d22;color:#f2eee7;border-color:#617d62}
+[data-arasteh-demo] .cam-bottom-nav a[aria-current=page]{color:#a7d83b;background:#263a45;border-radius:10px}
+@media(max-width:600px){.cam-support-chat{padding:12px}.cam-support-heading h1{font-size:1.48rem}.cam-story-wordmark .cam-wordmark{width:min(195px,100%)}}

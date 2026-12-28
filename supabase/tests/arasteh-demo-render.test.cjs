@@ -6,7 +6,7 @@ const demo=util.normalizeArastehDemo({enabled:true,assetBase:'https://demo.examp
 const site={slug:'demo-qa',name:'Synthetic Demo',document:{template:'arasteh',demo}};
 const Link=({children,...props})=>React.createElement('a',props,children);
 const SiteView=({content,productsSlot,beforeContent,afterContent,shopNav})=>React.createElement('main',null,beforeContent,shopNav,content||productsSlot,afterContent);
-const Demo=load('components/BuilderArastehDemo.js',{'./BuilderSiteView':SiteView,'../lib/arasteh-demo':util,'./arasteh-demo.css':{},'next/link':Link}).default;
+const Demo=load('components/BuilderArastehDemo.js',{'./BuilderSiteView':{__esModule:true,default:SiteView,SiteWordmark:({name})=>React.createElement('svg',{'aria-label':name})},'../lib/arasteh-demo':util,'./arasteh-demo.css':{},'next/link':Link}).default;
 for(const view of ['page','shop','category','product','favorites','cart','orders','help']){
  const html=renderToStaticMarkup(React.createElement(Demo,{site,view,productSlug:view==='product'?'sample1':'',categoryId:view==='category'?'shirts':''}));
  assert.match(html,/قیمت و موجودی نمونه/);
@@ -15,3 +15,15 @@ for(const view of ['page','shop','category','product','favorites','cart','orders
  if(['page','shop','category','product'].includes(view))assert.match(html,/Synthetic Shirt/);
 }
 console.log('PASS: generic display-only home, category, product, favorites, cart, help and order views render from synthetic scoped document');
+
+const support=util.normalizeArastehDemo({...demo,supportPreview:true,navAccent:'navy',storyTitle:'New identity',storyLogoOnly:true,storyText:'New story'});
+assert.equal(support.supportPreview,true);assert.equal(support.navAccent,'navy');assert.equal(support.storyLogoOnly,true);assert.equal(support.storyTitle,'New identity');
+const updated={...site,document:{...site.document,brandLogo:'https://demo.example/logo.png',demo:support}};
+for(const view of ['page','shop','category','product','support','help','cart']){
+ const html=renderToStaticMarkup(React.createElement(Demo,{site:updated,view,productSlug:view==='product'?'sample1':'',categoryId:view==='category'?'shirts':''}));
+ assert.ok(!html.includes('/favorites/'));assert.ok(!html.includes('cam-heart'));assert.ok(!html.includes('cam-detail-heart'));
+ assert.match(html,/support\//);
+ if(view==='page'){assert.match(html,/New identity/);assert.match(html,/New story/);assert.match(html,/cam-story-wordmark/);assert.ok(!html.includes('cam-palette'));assert.ok(!html.includes('کشف دنیای'))}
+ if(view==='support'){assert.match(html,/پیام‌ها فقط در همین صفحه/);assert.match(html,/پیام آزمایشی/);assert.match(html,/پیش‌نمایش تعاملی/);assert.ok(!html.includes('/api/'))}
+}
+console.log('PASS: opt-in customer support replaces all favorites controls; custom story, logo-only and navy palette retained; generic demo unaffected');
