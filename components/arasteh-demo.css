@@ -360,3 +360,8 @@ body:has([data-arasteh-demo]) > .theme-toggle{display:none!important}
 [data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero] [data-ds=button]:hover{background:#365e43;color:#fff}
 @media(max-width:760px){[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero-visual]::after{background:linear-gradient(0deg,#f2eee7 0%,#f2eee7f7 31%,#f2eee7c9 47%,#f2eee722 61%,transparent 76%)}
 [data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-part=campaign-wordmark]{top:38%}}
+
+/* Keep typing local; no automatic page jump. A deliberate results link is optional. */
+[data-arasteh-demo] .cam-search-feedback{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:24px;margin:-12px 0 12px;color:inherit;font-size:.84rem}
+[data-arasteh-demo] .cam-search-feedback a{display:inline-flex;align-items:center;gap:4px;text-decoration:underline;color:inherit;font-weight:700}
+@media (max-width:640px){[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo] [data-part=cam-relocated-search]>label>input{font-size:16px}}
