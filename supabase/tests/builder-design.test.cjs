@@ -90,3 +90,9 @@ assert.equal(site.normalizeDocument({...arasteh,appearance:'unknown'}).appearanc
 assert(render(React.createElement(view,{name:'Industrial preview',document:bright})).includes('data-appearance="industrial-bright"'));
 assert(!render(React.createElement(view,{name:'Other site',document:arasteh})).includes('data-appearance="industrial-bright"'));
 console.log('PASS: bright industrial appearance is opt-in and template-scoped');
+const benefits=site.normalizeDocument({...arasteh,launchBenefits:true});
+assert.equal(benefits.launchBenefits,true);
+assert.equal(site.normalizeDocument({...benefits,template:'mehr'}).launchBenefits,undefined);
+const benefitsHtml=render(React.createElement(view,{name:'Preview',document:benefits,benefitsPending:true}));
+assert.match(benefitsHtml,/ارسال رایگان/);assert.match(benefitsHtml,/پرداخت درب منزل/);assert.match(benefitsHtml,/مرجوعی تا ۲۴ ساعت/);assert.match(benefitsHtml,/پس از آغاز فروش آنلاین/);
+console.log('PASS: launch benefits are optional and pending activation is explicit');

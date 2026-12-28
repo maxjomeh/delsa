@@ -27,3 +27,11 @@ for(const view of ['page','shop','category','product','support','help','cart']){
  if(view==='support'){assert.match(html,/پیام‌ها فقط در همین صفحه/);assert.match(html,/پیام آزمایشی/);assert.match(html,/پیش‌نمایش تعاملی/);assert.ok(!html.includes('/api/'))}
 }
 console.log('PASS: opt-in customer support replaces all favorites controls; custom story, logo-only and navy palette retained; generic demo unaffected');
+const reloc=util.normalizeArastehDemo({...support,searchBelowMarquee:true});
+assert.equal(reloc.searchBelowMarquee,true);
+const withLaunch={...updated,document:{...updated.document,demo:reloc,launchBenefits:true}};
+const relocHtml=renderToStaticMarkup(React.createElement(Demo,{site:withLaunch,view:'page'}));
+assert.match(relocHtml,/cam-relocated-search/);
+assert.ok(!relocHtml.includes('cam-demo-banner'));
+assert.match(relocHtml,/قیمت و موجودی نمونه/);
+console.log('PASS: the optional homepage search is moved and preview disclosure retained in catalog');

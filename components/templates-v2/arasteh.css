@@ -296,3 +296,19 @@ html[data-theme="dark"] [data-delsa-site][data-v2][data-template="arasteh"][data
 [data-delsa-site][data-v2][data-template="arasteh"][data-appearance="industrial-bright"] [data-part="footer"] a{color:#fff}
 [data-delsa-site][data-v2][data-template="arasteh"][data-appearance="industrial-bright"] [data-ds="hero-visual"]{background:#0d326b;border-radius:20px;box-shadow:0 20px 48px #10376c29;border:2px solid #224c8e}
 [data-delsa-site][data-v2][data-template="arasteh"][data-appearance="industrial-bright"] [data-ds="hero-visual"]::after{border-color:#f793472d;mix-blend-mode:normal}
+
+/* Launch benefits: intentionally separate from actual order activation. */
+[data-delsa-site][data-template=arasteh] [data-part=launch-benefits]{background:#2a5542;color:#fff;display:grid;gap:2px;padding:8px 14px;text-align:center;border-bottom:1px solid #ffffff40}
+[data-delsa-site][data-template=arasteh] [data-part=launch-benefits]>div{display:flex;justify-content:center;align-items:center;gap:clamp(12px,4vw,64px);flex-wrap:wrap}
+[data-delsa-site][data-template=arasteh] [data-part=launch-benefits] span{display:flex;align-items:center;justify-content:center;gap:6px;font-size:clamp(.68rem,2.8vw,.9rem);font-weight:700;white-space:nowrap}
+[data-delsa-site][data-template=arasteh] [data-part=launch-benefits]>small{font-size:.66rem;line-height:1.25;opacity:.86}
+[data-delsa-site][data-template=arasteh] [data-part=compact-preview-note]{font-size:.78rem;line-height:1.55;color:var(--muted);margin:8px 0;display:block}
+[data-delsa-site][data-template=arasteh][data-appearance=industrial-bright] [data-part=launch-benefits]{background:#102b55;color:#fff;border-bottom:1px solid #ee791d}
+[data-delsa-site][data-template=arasteh][data-appearance=industrial-bright] [data-part=launch-benefits] svg{color:#ffa766}
+[data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-block=hero]{--ink:#f4f7ff;--muted:#dce8f9;background:linear-gradient(125deg,#081a39 0%,#0c3068 58%,#123d7e 100%);color:#f4f7ff}
+[data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-block=hero]::before{background:radial-gradient(ellipse at 8% 80%,#245c9d5e,transparent 55%),radial-gradient(ellipse at 94% 8%,#ee791d25,transparent 48%)}
+[data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-ds=hero] h1,[data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-ds=hero] h1 span{color:#f4f7ff}
+[data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-ds=hero] h1 [data-accent=true]{color:#ffad5d}
+[data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-ds=hero] p,[data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-ds=hero]>div:last-child{color:#dce8f9}
+[data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-ds=hero]>span:first-child{color:#fff;background:#ffffff1a;border-color:#ffffff66}
+@media(max-width:450px){[data-delsa-site][data-template=arasteh] [data-part=launch-benefits]{padding:8px 6px}[data-delsa-site][data-template=arasteh] [data-part=launch-benefits]>div{gap:7px}[data-delsa-site][data-template=arasteh] [data-part=launch-benefits] svg{width:14px;height:14px}}
