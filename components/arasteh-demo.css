@@ -257,3 +257,46 @@ body:has([data-arasteh-demo]) > .theme-toggle{display:none!important}
 [data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-theme=dark] :is(.cam-back-link,.cam-home-link,.cam-outline,.cam-filter-toggle):hover{background:#365e43;color:#fff}
 [data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-theme=dark] .cam-size-grid button[aria-pressed=true]{background:#a7d83b;color:#183221}
 [data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-theme=light] .cam-chat-reply{background:#e2eadf;color:#244333}
+
+/* Wide editorial hero: keep the supplied campaign image AND lettering intact. */
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-hero-wide] [data-block=hero]{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;gap:clamp(18px,3vw,44px);padding-block:clamp(24px,4vw,58px)}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-hero-wide] [data-ds=hero]{min-width:0;max-width:100%}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-hero-wide] [data-ds=hero] h1{font-size:clamp(2rem,4.2vw,3.5rem);line-height:1.45;max-width:100%;word-break:normal}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-hero-wide] [data-ds=hero-visual]{aspect-ratio:16/9;width:100%;height:auto;max-width:100%;min-width:0;align-self:center;border-radius:22px;background:#0a2017;overflow:hidden;box-shadow:0 16px 40px #07171042}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-hero-wide] [data-part=arasteh-lookbook] img{object-fit:contain;object-position:center;width:100%;height:100%;max-height:none}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-hero-wide] [data-ds=hero-visual]::after{inset:6px;border-radius:15px}
+@media(max-width:760px){
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-hero-wide] [data-block=hero]{grid-template-columns:minmax(0,1fr);gap:20px;padding-block:20px 32px}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-hero-wide] [data-ds=hero-visual]{order:-1;aspect-ratio:16/9;border-radius:16px}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-hero-wide] [data-ds=hero] h1{font-size:clamp(1.9rem,7.6vw,2.8rem);line-height:1.45}
+[data-delsa-site][data-template=arasteh][data-arasteh-demo][data-demo-hero-wide] [data-ds=hero] [data-ds=button]{width:100%;justify-content:center}
+}
+/* Actual existing brand mark, not guessed lettering, on the retouched campaign. */
+[data-arasteh-demo][data-demo-hero-wide] [data-ds=hero-visual]{position:relative}
+[data-arasteh-demo][data-demo-hero-wide] [data-part=campaign-wordmark]{position:absolute;z-index:3;right:4%;top:38%;width:47%;pointer-events:none;color:#f2eee7;display:block}
+[data-arasteh-demo][data-demo-hero-wide] [data-part=campaign-wordmark] .cam-wordmark{width:100%;height:auto;max-width:none;color:#f2eee7;filter:drop-shadow(0 2px 8px #08171030)}
+[data-arasteh-demo][data-relocated-search] [data-part=cam-relocated-search] label{align-items:center;min-width:0}
+[data-arasteh-demo][data-relocated-search] [data-part=cam-relocated-search] label svg{flex:0 0 19px;align-self:center}
+[data-arasteh-demo] #catalog-list{scroll-margin-top:150px}
+@media(max-width:760px){
+[data-arasteh-demo][data-relocated-search] [data-part=header] [data-part=nav]{display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:3px;overflow-x:auto;max-width:100%;width:100%;scrollbar-width:none}
+[data-arasteh-demo][data-relocated-search] [data-part=header] [data-part=nav]::-webkit-scrollbar{display:none}
+[data-arasteh-demo][data-relocated-search] [data-part=header] [data-part=nav] :is(a,button){white-space:nowrap;padding:6px 7px;min-height:42px;font-size:.74rem;gap:3px;flex:0 0 auto}
+[data-arasteh-demo][data-relocated-search] [data-part=header] [data-part=nav] :is(a,button) svg{width:17px;height:17px;flex:none}
+[data-arasteh-demo][data-relocated-search] [data-part=cam-relocated-search]{gap:6px}
+[data-arasteh-demo][data-relocated-search] [data-part=cam-relocated-search] label{padding-inline:10px;gap:6px}
+[data-arasteh-demo][data-relocated-search] [data-part=cam-relocated-search] input{font-size:.82rem;min-height:44px}
+[data-arasteh-demo][data-relocated-search] [data-part=cam-relocated-search] button{min-height:44px;font-size:.8rem;padding-inline:12px}
+[data-arasteh-demo] #catalog-list{scroll-margin-top:164px}
+}
+/* Use a genuine single-line search field, overriding generic form label layouts. */
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo] [data-part=cam-relocated-search]{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo] [data-part=cam-relocated-search]>label{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;min-width:0;min-height:48px;padding:0 14px!important;gap:10px;line-height:1.2}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo] [data-part=cam-relocated-search]>label>svg{position:static!important;display:block;flex:0 0 20px;width:20px;height:20px;margin:0!important;align-self:center}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo] [data-part=cam-relocated-search]>label>input{display:block;flex:1;min-width:0;min-height:46px;height:46px;width:100%;padding:0!important;line-height:1.3;margin:0;border-radius:0;box-shadow:none}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo] [data-part=cam-relocated-search]>button{min-width:100px;min-height:48px;height:48px;border-radius:99px;display:flex;align-items:center;justify-content:center;margin:0}
+@media(max-width:760px){
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo] [data-part=cam-relocated-search]{gap:6px}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo] [data-part=cam-relocated-search]>label{padding:0 10px!important;gap:6px}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo] [data-part=cam-relocated-search]>button{min-width:76px;padding-inline:10px}
+}
