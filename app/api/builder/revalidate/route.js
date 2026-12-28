@@ -14,6 +14,9 @@ export async function POST(request) {
   const {data: site, error} = await db.from('builder_sites').select('slug').eq('id', siteId).maybeSingle();
   if (error) return NextResponse.json({error: 'unavailable'}, {status: 500});
   if (!site) return NextResponse.json({error: 'not_found'}, {status: 404});
-  revalidatePath('/s/' + site.slug, 'layout');
+  const path = '/s/' + site.slug;
+  revalidatePath(path, 'layout');
+  revalidatePath(path);
+  revalidatePath(path + '/shop');
   return NextResponse.json({ok: true});
 }
