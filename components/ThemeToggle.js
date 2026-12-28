@@ -10,6 +10,7 @@ export default function ThemeToggle() {
 
   useEffect(() => {
     const root = document.documentElement;
+    if (document.querySelector('[data-arasteh-demo]')) return;
     const savedTheme = window.localStorage.getItem('delsa-theme');
     const isDark = savedTheme ? savedTheme === 'dark' : true;
     setDark(isDark);

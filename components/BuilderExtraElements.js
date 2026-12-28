@@ -1,12 +1,15 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
 import {safeUrl} from '../lib/site-builder';
 import styles from './BuilderExtraElements.module.css';
 export const extraElementTypes=['faq','testimonials','stats','pricing','steps','team','gallery','video','quote','checklist','alert','logos','links','hours','progress','table','marquee','banner','timeline'];
 const cells=s=>String(s).split('|').map(x=>x.trim());
 const percent=s=>Math.max(0,Math.min(100,Number(String(s||'0').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))||0));
-export default function BuilderExtraElements({block:b,preview=false}){
+function ContinuousMarquee({words,title}){const content=words.length?words:['متن نوار'];const viewport=useRef(null),unit=useRef(null);const [repeats,setRepeats]=useState(4);useEffect(()=>{function measure(){const w=unit.current?.getBoundingClientRect().width||0,v=viewport.current?.clientWidth||0;if(w>0&&v>0)setRepeats(Math.max(2,Math.ceil(v/w)+1))}measure();if(typeof ResizeObserver==='undefined')return;const observer=new ResizeObserver(measure);if(viewport.current)observer.observe(viewport.current);if(unit.current)observer.observe(unit.current);return()=>observer.disconnect()},[content.join('|')]);return <div ref={viewport} className={styles.element} data-part="marquee" data-continuous-marquee="" dir="ltr" role="marquee" aria-label={[title,...content].filter(Boolean).join('، ')}><div data-part="marquee-track" aria-hidden="true">{[0,1].map(group=><span key={group} data-part="marquee-group">{Array.from({length:repeats},(_,n)=><span key={n} ref={group===0&&n===0?unit:undefined} data-part="marquee-unit" dir="rtl">{content.map((w,i)=><b key={i}>{w}</b>)}</span>)}</span>)}</div></div>}
+export default function BuilderExtraElements({block:b,preview=false,continuousMarquee=false}){
  const rows=b.items.map(cells),intro=<>{b.title&&<h2>{b.title}</h2>}{b.text&&<p>{b.text}</p>}</>;
  const links=rows.map(([label,url])=>({label,url:safeUrl(url)})).filter(x=>x.url);
- if(b.type==='marquee'){const words=b.items.map(x=>x.trim()).filter(Boolean);return <div className={styles.element} data-part="marquee" role="marquee" aria-label={b.title||words.join('، ')}><div data-part="marquee-track" aria-hidden="true">{[0,1].map(k=><span key={k}>{(words.length?words:['متن نوار']).map((w,i)=><b key={i}>{w}</b>)}</span>)}</div></div>}
+ if(b.type==='marquee'){const words=b.items.map(x=>x.trim()).filter(Boolean);if(continuousMarquee)return <ContinuousMarquee words={words} title={b.title}/>;return <div className={styles.element} data-part="marquee" role="marquee" aria-label={b.title||words.join('، ')}><div data-part="marquee-track" aria-hidden="true">{[0,1].map(k=><span key={k}>{(words.length?words:['متن نوار']).map((w,i)=><b key={i}>{w}</b>)}</span>)}</div></div>}
  if(b.type==='banner')return <aside className={styles.element} data-part="banner" style={b.image?{'--banner-image':`url("${b.image.replace(/["\\()\s]/g,encodeURIComponent)}")`}:undefined}><div>{b.title&&<h2>{b.title}</h2>}{b.text&&<p>{b.text}</p>}</div>{b.url&&<a data-ds="button" href={preview?undefined:safeUrl(b.url)}>{b.button||'بیشتر بدانید'} <span aria-hidden="true">↗</span></a>}</aside>;
  if(b.type==='quote')return <figure className={styles.quote}><blockquote>{b.text}</blockquote><figcaption>{b.title}</figcaption></figure>;
  if(b.type==='alert')return <aside className={styles.alert}>{intro}{b.url&&<a href={preview?undefined:safeUrl(b.url)}>{b.button||'بیشتر بدانید'} ↗</a>}</aside>;

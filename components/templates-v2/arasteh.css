@@ -312,3 +312,15 @@ html[data-theme="dark"] [data-delsa-site][data-v2][data-template="arasteh"][data
 [data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-ds=hero] p,[data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-ds=hero]>div:last-child{color:#dce8f9}
 [data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-ds=hero]>span:first-child{color:#fff;background:#ffffff1a;border-color:#ffffff66}
 @media(max-width:450px){[data-delsa-site][data-template=arasteh] [data-part=launch-benefits]{padding:8px 6px}[data-delsa-site][data-template=arasteh] [data-part=launch-benefits]>div{gap:7px}[data-delsa-site][data-template=arasteh] [data-part=launch-benefits] svg{width:14px;height:14px}}
+
+/* Two identical, independently measured groups keep the animated rail filled. */
+[data-delsa-site][data-template=arasteh] [data-continuous-marquee]{direction:ltr;-webkit-mask:none;mask:none;overflow:hidden}
+[data-delsa-site][data-template=arasteh] [data-continuous-marquee] [data-part=marquee-track]{display:flex;direction:ltr;width:max-content;animation:v2-marquee 32s linear infinite}
+[data-delsa-site][data-template=arasteh] [data-continuous-marquee] [data-part=marquee-group]{display:inline-flex;flex:none;direction:ltr}
+[data-delsa-site][data-template=arasteh] [data-continuous-marquee] [data-part=marquee-unit]{display:inline-flex;flex:none;direction:rtl;white-space:nowrap}
+[data-delsa-site][data-template=arasteh] [data-continuous-marquee]:hover [data-part=marquee-track]{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){[data-delsa-site][data-template=arasteh] [data-continuous-marquee] [data-part=marquee-track]{animation:none;width:100%;justify-content:center}[data-delsa-site][data-template=arasteh] [data-continuous-marquee] [data-part=marquee-group]{width:100%;justify-content:center}[data-delsa-site][data-template=arasteh] [data-continuous-marquee] [data-part=marquee-unit]{flex-wrap:wrap;justify-content:center}[data-delsa-site][data-template=arasteh] [data-continuous-marquee] [data-part=marquee-unit]:not(:first-child),[data-delsa-site][data-template=arasteh] [data-continuous-marquee] [data-part=marquee-group]:last-child{display:none}}
+/* Text on the dark contact surface must remain independently readable. */
+[data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-block=contact]>div>span:first-child{color:#ffca95}
+html[data-theme=dark] [data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-block=text]>span:first-child{color:#d8e7ff}
+html[data-theme=dark] [data-delsa-site][data-v2][data-template=arasteh][data-appearance=industrial-bright] [data-block=steps] li :is(h3,p){color:#e7efff}
