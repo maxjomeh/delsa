@@ -38,3 +38,8 @@ console.log('PASS: the optional homepage search is moved and preview disclosure 
 assert.match(relocHtml,/<form data-part="cam-relocated-search" role="search"/);
 assert.ok(!relocHtml.includes('data-part="cam-relocated-search" action='));
 console.log('PASS: relocated search does not submit to a different page');
+const light=util.normalizeArastehDemo({...reloc,heroWide:true,heroLogoOverlay:true,heroLightImage:'https://demo.example/assets/light.webp'});
+assert.equal(light.heroLightImage,'https://demo.example/assets/light.webp');
+assert.equal(util.normalizeArastehDemo({...light,heroWide:false}).heroLightImage,undefined);
+for(const bad of ['http://demo.example/a.webp','https://user:pass@demo.example/a.webp','https://demo.example/a.webp?token=secret','javascript:alert(1)'])assert.equal(util.normalizeArastehDemo({...light,heroLightImage:bad}).heroLightImage,undefined);
+console.log('PASS: theme campaign variant remains opt-in and accepts only clean HTTPS asset URLs');
