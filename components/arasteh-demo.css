@@ -226,3 +226,13 @@ body:has([data-arasteh-demo]) > .theme-toggle,body:has([data-arasteh-demo]) > .v
 [data-arasteh-demo][data-demo-nav-accent=navy][data-demo-theme=light] .cam-card-info{background:#eef1f8;color:#24354a}
 [data-arasteh-demo][data-relocated-search] [data-part=header] .cam-wordmark{width:clamp(205px,55vw,250px);height:auto;max-width:100%}
 @media(max-width:700px){[data-arasteh-demo][data-relocated-search] [data-part=header] [data-part=brand]{flex:1 1 100%;display:flex;justify-content:center;margin-inline:auto}[data-arasteh-demo][data-relocated-search] [data-part=header] .cam-wordmark{width:min(230px,72vw)}}
+/* Navy category tile panels, including all caption text and navigation arrows. */
+[data-arasteh-demo][data-demo-nav-accent=navy] .cam-category,
+[data-arasteh-demo][data-demo-nav-accent=navy][data-demo-theme=dark] .cam-category,
+[data-arasteh-demo][data-demo-nav-accent=navy][data-demo-theme=light] .cam-category{background:#24354a;border-color:#617b9d}
+[data-arasteh-demo][data-demo-nav-accent=navy] .cam-category-text,
+[data-arasteh-demo][data-demo-nav-accent=navy][data-demo-theme=dark] .cam-category-text{background:#24354a;color:#f4f0e9}
+[data-arasteh-demo][data-demo-nav-accent=navy] .cam-category-text strong,
+[data-arasteh-demo][data-demo-nav-accent=navy][data-demo-theme=dark] .cam-category-text strong{color:#f4f0e9}
+[data-arasteh-demo][data-demo-nav-accent=navy] .cam-category-text :is(small,span,svg),
+[data-arasteh-demo][data-demo-nav-accent=navy][data-demo-theme=dark] .cam-category-text :is(small,span,svg){color:#d3ddef}
