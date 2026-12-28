@@ -262,3 +262,6 @@ html[data-theme="dark"] [data-delsa-site][data-v2][data-template="arasteh"][data
 [data-delsa-site][data-appearance="industrial-bright"] [data-part="nav"] a[href$="/cart"] svg{color:#123c86}
 html[data-theme="dark"] [data-delsa-site][data-appearance="industrial-bright"] [data-part="nav"] a[href$="/cart"] svg{color:#a8c8ff}
 [data-delsa-site][data-appearance="industrial-bright"] :is(a,button,input,select):focus-visible{outline:2px solid #2455ce;outline-offset:3px}
+[data-delsa-site][data-v2][data-template="arasteh"][data-appearance="industrial-bright"] [data-part="feature-grid"] > [data-ds="card"] > span:first-child{background:#123c86;color:#fff;border-color:#123c86;box-shadow:0 4px 10px #123c862c}
+[data-delsa-site][data-v2][data-template="arasteh"][data-appearance="industrial-bright"] [data-part="header-search"]{background:#ecf4ff;border-color:#5a85d7}
+[data-delsa-site][data-v2][data-template="arasteh"][data-appearance="industrial-bright"] [data-part="header-search"] button{background:#123c86;color:#fff;min-width:44px;border-radius:0}
