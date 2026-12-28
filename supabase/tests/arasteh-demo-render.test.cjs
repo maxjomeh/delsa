@@ -35,3 +35,6 @@ assert.match(relocHtml,/cam-relocated-search/);
 assert.ok(!relocHtml.includes('cam-demo-banner'));
 assert.match(relocHtml,/قیمت و موجودی نمونه/);
 console.log('PASS: the optional homepage search is moved and preview disclosure retained in catalog');
+assert.match(relocHtml,/<form data-part="cam-relocated-search" role="search"/);
+assert.ok(!relocHtml.includes('data-part="cam-relocated-search" action='));
+console.log('PASS: relocated search does not submit to a different page');
