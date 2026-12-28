@@ -345,3 +345,18 @@ body:has([data-arasteh-demo]) > .theme-toggle{display:none!important}
 @media(max-width:760px){
  [data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo] .cam-search-sort>.cam-search{padding-inline:8px!important;gap:6px}
 }
+
+/* The campaign's actual photography and ink follow the selected storefront theme. */
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-block=hero]{background:#f2eee7;color:#244333}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero-visual]{background:#f2eee7}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero-visual]::after{background:linear-gradient(270deg,#f2eee7f5 0%,#f2eee7d9 24%,#f2eee733 46%,transparent 65%)}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-part=campaign-wordmark] .cam-wordmark{color:#244333;filter:none}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero]{color:#244333;text-shadow:none}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero] h1,[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero] :is(p,[data-part=editorial-title-line]){color:#244333}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero] [data-part=editorial-title-line][data-accent=true]{color:#416549}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero] >span:first-child{color:#416549}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero] >div:last-child{color:#416549}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero] [data-ds=button]{background:#244333;color:#fff}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero] [data-ds=button]:hover{background:#365e43;color:#fff}
+@media(max-width:760px){[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-ds=hero-visual]::after{background:linear-gradient(0deg,#f2eee7 0%,#f2eee7f7 31%,#f2eee7c9 47%,#f2eee722 61%,transparent 76%)}
+[data-delsa-site][data-v2][data-template=arasteh][data-arasteh-demo][data-demo-hero-light] [data-part=campaign-wordmark]{top:38%}}
