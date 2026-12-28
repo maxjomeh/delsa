@@ -83,3 +83,10 @@ assert.equal(site.normalizeDocument({...demoDoc,demo:{...sampleDemo,assetBase:'j
 assert.equal(site.normalizeDocument({...demoDoc,demo:{...sampleDemo,products:[{...sampleDemo.products[0],img:'../../private.png'}]}}).demo,undefined);
 assert.equal(site.normalizeDocument(JSON.parse(JSON.stringify(demoDoc))).demo.products[0].id,'p1');
 console.log('PASS: display-only demo opt-in, site template guard, invalid asset rejection, draft round trip');
+const bright=site.normalizeDocument({...arasteh,appearance:'industrial-bright'});
+assert.equal(bright.appearance,'industrial-bright');
+assert.equal(site.normalizeDocument({...bright,template:'mehr'}).appearance,undefined);
+assert.equal(site.normalizeDocument({...arasteh,appearance:'unknown'}).appearance,undefined);
+assert(render(React.createElement(view,{name:'Industrial preview',document:bright})).includes('data-appearance="industrial-bright"'));
+assert(!render(React.createElement(view,{name:'Other site',document:arasteh})).includes('data-appearance="industrial-bright"'));
+console.log('PASS: bright industrial appearance is opt-in and template-scoped');
